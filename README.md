@@ -48,3 +48,7 @@ Planned order of platforms: GitHub, then Azure DevOps, then GitLab.
 ## Contributing
 
 It is too early for outside contributions to code, but comments on the design issues are welcome.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
