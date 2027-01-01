@@ -56,3 +56,139 @@ jobs:
           done < "$list"
           echo "checked $count relative links"
           exit "$fail"
+
+      # The same inline links, when they carry a #fragment: the target has to be
+      # a Markdown file with a heading whose anchor is the fragment. Headings are
+      # `#` lines outside fenced code blocks, also inside an HTML comment. Not
+      # handled: reference-style links, underlined headings, headings in lists or
+      # quotes, HTML anchors, and non-ASCII letters, which are dropped. In a
+      # heading only backticks and inline links are reduced to their text, not
+      # images, HTML, entities or _emphasis_.
+      - name: Heading anchors in Markdown links exist
+        run: |
+          export LC_ALL=C
+          list=$(mktemp)
+          text=$(mktemp)
+          git ls-files -z -- '*.md' > "$list"
+          [ -s "$list" ] || { echo "::error::no Markdown files to check"; exit 1; }
+          error() { printf '::error file=%s::%s\n' "${1//[$'\r\n']/?}" "${2//[$'\r\n']/?}"; }
+          heading_re='^ {0,3}#{1,6}[[:blank:]]+(.*)$'
+          closing_re='^(.*[[:blank:]])?#+[[:blank:]]*$'
+          fence_re='^ {0,3}(`{3,}|~{3,})(.*)$'
+          link_re='\[([^][]*)\]\([^()]*\)'
+          declare -A loaded anchors seen
+
+          # Records the anchor of every heading in file $1.
+          load_anchors() {
+            local file=$1 line title slug n marker rest open=''
+            cat -- "$file" > "$text" || { error "$file" "cannot read the file"; exit 1; }
+            while IFS= read -r line || [ -n "$line" ]; do
+              line=${line%$'\r'}
+              if [[ $line =~ $fence_re ]]; then
+                marker=${BASH_REMATCH[1]}
+                rest=${BASH_REMATCH[2]}
+                if [ -z "$open" ]; then
+                  # Backticks after the marker make it inline code, not a fence.
+                  [[ $marker == '`'* && $rest == *'`'* ]] || open=$marker
+                elif [[ $marker == "$open"* && -z ${rest//[[:blank:]]/} ]]; then
+                  open=''
+                fi
+                continue
+              fi
+              [ -z "$open" ] || continue
+              [[ $line =~ $heading_re ]] || continue
+              title=${BASH_REMATCH[1]}
+              if [[ $title =~ $closing_re ]]; then title=${BASH_REMATCH[1]}; fi
+              while [[ $title =~ $link_re ]]; do
+                title=${title%%"${BASH_REMATCH[0]}"*}${BASH_REMATCH[1]}${title#*"${BASH_REMATCH[0]}"}
+              done
+              title=${title%"${title##*[![:blank:]]}"}
+              slug=${title,,}
+              slug=${slug//[!a-z0-9 _-]/}
+              slug=${slug// /-}
+              # A repeated anchor gets -1, -2 and so on, in order.
+              n=${seen["$file#$slug"]:-0}
+              seen["$file#$slug"]=$((n + 1))
+              [ "$n" -eq 0 ] || slug=$slug-$n
+              anchors["$file#$slug"]=1
+            done < "$text"
+            loaded["$file"]=1
+          }
+
+          fail=0
+          count=0
+          while IFS= read -r -d '' file; do
+            dir=$(dirname -- "$file")
+            links=$(grep -aoE '\]\([^)]+\)' -- "$file") || [ "$?" -eq 1 ]
+            while IFS= read -r target; do
+              target=${target#](}
+              target=${target%)}
+              [[ $target =~ ^[a-z][a-z0-9+.-]*: ]] && continue
+              target=${target%%[[:space:]]*} # drops a link title
+              [[ $target == *'#'* ]] || continue
+              path=${target%%#*}
+              fragment=${target#*#}
+              [ -z "$fragment" ] && continue
+              count=$((count + 1))
+              case $path in '') resolved=$file ;; /*) resolved=.$path ;; *) resolved=$dir/$path ;; esac
+              if [[ $resolved != *.md || ! -f $resolved ]]; then
+                error "$file" "anchor into something that is not a Markdown file: $target"
+                fail=1
+                continue
+              fi
+              [ -n "${loaded["$resolved"]:-}" ] || load_anchors "$resolved"
+              if [ -z "${anchors["$resolved#$fragment"]:-}" ]; then
+                error "$file" "no heading has this anchor: $target"
+                fail=1
+              fi
+            done <<< "$links"
+          done < "$list"
+          echo "checked $count heading anchors"
+          exit "$fail"
+
+      # An id is INV-<n> or INV-<n>/<letter>. docs/invariants.md defines the first
+      # by a heading, `## INV-<n>: `, and the second by a list item,
+      # `- **INV-<n>/<letter>, `. Every other mention in a Markdown file is a
+      # citation. More than one letter after the slash is read as one unknown id,
+      # so a typing error fails. Code blocks are read like any other text.
+      - name: Invariant ids in Markdown files are defined once
+        run: |
+          export LC_ALL=C
+          list=$(mktemp)
+          lines=$(mktemp)
+          git ls-files -z -- '*.md' > "$list"
+          [ -s "$list" ] || { echo "::error::no Markdown files to check"; exit 1; }
+          error() { printf '::error file=%s::%s\n' "${1//[$'\r\n']/?}" "${2//[$'\r\n']/?}"; }
+          spec=docs/invariants.md
+          heading='^ {0,3}#{1,6}[[:blank:]]+INV-[0-9]+:'
+          item='^ {0,3}[-*+][[:blank:]]+\*\*INV-[0-9]+/[a-z],'
+          grep -aoE "$heading|$item" -- "$spec" > "$lines" ||
+            { error "$spec" "cannot read the file, or it defines no id"; exit 1; }
+          fail=0
+          definitions=0
+          declare -A defined
+          while IFS= read -r line; do
+            id=INV-${line#*INV-}
+            id=${id%[:,]}
+            definitions=$((definitions + 1))
+            if [ -n "${defined["$id"]:-}" ]; then
+              error "$spec" "defined more than once: $id"
+              fail=1
+            fi
+            defined["$id"]=1
+          done < "$lines"
+          mentions=0
+          while IFS= read -r -d '' file; do
+            ids=$(grep -aoE 'INV-[0-9]+(/[a-z]+)?' -- "$file") || [ "$?" -eq 1 ]
+            while IFS= read -r id; do
+              [ -z "$id" ] && continue
+              mentions=$((mentions + 1))
+              if [ -z "${defined["$id"]:-}" ]; then
+                error "$file" "not defined in $spec: $id"
+                fail=1
+              fi
+            done <<< "$ids"
+          done < "$list"
+          # Each definition is itself one mention, and not a citation.
+          echo "checked $((mentions - definitions)) cited ids against $definitions definitions"
+          exit "$fail"
