@@ -111,7 +111,7 @@ The go covers a change that has not landed. It depends on all of these. None of 
 - **The environment keeps an exact rule for `main`.** Turning administrator bypass off is advisable. Documented only: a wildcard would widen the rule, and the alternative setting "protected branches only" lets every branch in if the repository has no branch protection rules.
 - **Main itself is protected.** Whoever can update main can also obtain the key, see [experiment 5](#experiment-5-protection).
 
-**Documented only: other events.** `pull_request_target`, `workflow_run` and `issue_comment` run on the ref of the default branch. An environment limited to main therefore does not stop them (for `pull_request_target`, see the [GitHub changelog](https://github.blog/changelog/2025-11-07-actions-pull_request_target-and-environment-branch-protections-changes/)). These three are examples. The same holds for every event whose ref is the default branch, such as `check_suite`, `status` and `issues` ([events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)). An outsider can control the input of the first three, and `pull_request_target` also fires for pull requests from forks. None of these events was run.
+**Documented only: other events.** `pull_request_target`, `workflow_run` and `issue_comment` run on the ref of the default branch. An environment limited to main therefore does not stop them (for `pull_request_target`, see the [GitHub changelog](https://github.blog/changelog/2025-11-07-actions-pull_request_target-and-environment-branch-protections-changes/)). These three are examples. The same holds for every event whose ref is the default branch, such as `check_suite`, `status` and `issues` ([events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)). An outsider can control the input of the first three and of `issues`, and `pull_request_target` also fires for pull requests from forks. None of these events was run.
 
 **Not run.**
 
@@ -347,7 +347,7 @@ None of these is decided here, and this report changes no decision in the design
    - Classic branch protection. Not run. It too counts only if an administrator's push is shown to be refused, see question 1.
 3. **Who controls a change to the key-holding workflow, or to anything it executes?** A change to the test that judges it raises the same question.
    - The queue refuses such changes. They then need another way to main, which clause 1 of INV-2 does not allow today.
-   - An approval stands between main and the key, such as required reviewers on the environment. Not tested. If it applies to every run, every landing waits for a person. Documented only: in a private repository, required reviewers on an environment need GitHub Enterprise, so this option is not available to private repositories below Enterprise.
+   - An approval stands between main and the key, such as required reviewers on the environment. Not tested. If it applies to every run, every landing waits for a person. Documented only: in a private repository, required reviewers on an environment need GitHub Enterprise, so required reviewers are not available to private repositories below Enterprise.
 4. **What wakes the queue?**
    - A dispatch on main or a push to main. Both got the environment key. The inputs of a dispatch are untrusted.
    - A timer. Not run, and its delay was not measured.
