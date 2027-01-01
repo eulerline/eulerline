@@ -1,0 +1,101 @@
+# Design notes
+
+The decisions behind Eulerline and the reasons for them, recorded on 2027-01-01 from the discussion that started the project. The README says what Eulerline is; this file says why it is shaped that way and what was rejected. The issues are the plan.
+
+When a decision here is changed, change this file in the same pull request and say why.
+
+## The problem it answers
+
+- Coding agents working in parallel produce changes faster than they can be tested and landed one at a time. The landing step becomes the limit.
+- Two earlier home-made gates showed the same two failure shapes:
+  - A gate that runs on the developer's machine. The same actor that wrote the change runs the tests and performs the merge, so it adds time and no independence.
+  - A gate that runs in CI but merges with an administrator bypass, because the required check did not run in a context the platform credits. The platform then enforces nothing, and the guarantee is the controller script plus whoever holds its token.
+- The principle adopted instead: testing before CI is best effort. CI is strict, because it is the guardian of main.
+
+## Why build it
+
+Checked against vendor documentation on 2026-12-31:
+
+| Option | Limit |
+|---|---|
+| GitHub merge queue | Public repositories owned by an organization, or private repositories on Enterprise Cloud |
+| GitLab merge trains | Premium and Ultimate |
+| Azure DevOps | No merge queue |
+| Hosted queue products | GitHub only |
+
+That leaves private GitHub repositories below Enterprise, GitLab Free, and all of Azure DevOps without one tool. Azure DevOps is the most durable part of that gap.
+
+The intended position is a merge queue for fleets of agents, on any forge. Nobody holds that position today.
+
+## Decisions
+
+### No server
+
+One program that runs as a CI job or from a terminal. Each run reads the facts, takes the next step and exits.
+
+- Reason: nothing to host, operate or pay for, and it works wherever the platform's own CI works.
+- Cost accepted: waking up depends on CI events plus a timer, each wake-up is a runner start, setup is per repository, and there is no dashboard.
+- Kept open: the core is a pure function, so a hosted runtime fed by webhooks can be a second shell around the same core later.
+
+### State lives in the repository, and is only a cache
+
+Most of what a hosted queue keeps in a database can be read back from the platform on every run: what is queued, what is under test, whether it passed, what landed. Only order, retry counts, batch-splitting progress and history need storing. They go on a protected branch as commits.
+
+- Reason: a run that crashes needs no recovery logic, because the next run rebuilds its picture and reconciles.
+- Consequence: the queue never stores "tests passed" or "approved".
+
+### Safety comes from git, not from a lock
+
+The candidate is built on a specific tip of main. Main is then fast-forwarded to the tested commit, and that push fails if main has moved. Two runs racing cannot land an untested commit; one loses and retries. The state branch is updated the same way.
+
+- Consequence: locks and CI concurrency groups only affect efficiency. Nothing unsafe happens if they fail.
+- This is the "bors" model. It gives a stronger guarantee than merging through a platform API after a check: the tested commit is the landed commit, byte for byte.
+- Cost accepted: history on main is merge or rebase commits, not platform squash merges, and some platforms will not mark the change request as merged on their own.
+
+### The platform enforces, the queue sequences
+
+The rule that only the queue's identity may write to main is held by the platform. The queue holds ordinary write access for that one identity and no bypass. It refuses to run where it cannot confirm the rule is in place.
+
+### A git-native core with thin adapters
+
+Everything plain git can do is in the core. An adapter answers only what git cannot: read a change request, read the CI result for an exact commit, give feedback, and check protection. Each adapter declares its capabilities and passes one shared conformance suite.
+
+### A client interface with no client concepts
+
+Commands with JSON output and fixed exit codes, a platform-native trigger such as a label, and an outcome record per change. Clients pass opaque metadata in and get it back. The queue knows nothing about work items, boards or any one harness.
+
+### Go, in its own repository
+
+- Go: one static binary with no runtime, the same in every CI system and on a laptop; a typed state machine whose tests run in seconds. Pushes shell out to the `git` binary so leases and credential helpers behave exactly as git does.
+- Own repository: its users and release cadence differ from any harness, and a queue should not start life gated by itself.
+
+### Start small
+
+The first version lands one change at a time, on GitHub only. Batching, Azure DevOps and GitLab follow once it has landed real changes safely (issue #8).
+
+## Rejected
+
+| Idea | Why not |
+|---|---|
+| Improve an existing local, script-based queue | It keeps the trust on the developer's machine and is tied to one platform |
+| Merge through the platform's API after reading its check result | Binds the core to one platform's check model; weaker than landing the tested commit itself |
+| A hosted service with a database, first | Something to operate and pay for before the idea is proven |
+| State in refs outside `refs/heads` | At least one major platform only protects branches and tags |
+| Build the queue inside a harness repository | Every change would inherit that repository's gates and test times |
+
+## Open questions
+
+The spike in issue #4 answers the first two, which are go or no-go.
+
+1. Can a change that edits the pipeline definition obtain the queue's credential, on each platform?
+2. Does a push by the queue's identity start CI, on each platform? Pushes with a platform's built-in job token are documented not to on some.
+3. An identity without permission to change pipeline files cannot push a candidate that contains such a change. What should the queue do with those changes?
+4. How is the platform's change request shown as landed when main is fast-forwarded and not merged through the API?
+5. What admits a change to the queue: a person, a review decision, or any green change?
+6. Is the time from queued to run started acceptable on a timer fallback alone?
+
+## A ready-made test plan
+
+An earlier CI-side merge controller handled 53 distinct states across merge state, required-check state, review decision, retry tier and dependency state. That table is the starting point for the core's test suite in issue #5: every row becomes a case, and every unreadable or unknown input must lead to a stop or an eject, never a landing.
+
+Behaviours from that controller that need a decision here, not an assumption: a human admission step, refusing to land over a requested review, ordering by declared dependency, retry tiers with a circuit breaker, and running only the CI a change touches.
