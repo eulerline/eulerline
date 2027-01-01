@@ -72,7 +72,7 @@ implementer
 
 ---
 
-### [New] STORY-3: Check heading anchors and invariant ids in CI
+### [InDevelopment] STORY-3: Check heading anchors and invariant ids in CI
 
 #### Satisfies
 - none
