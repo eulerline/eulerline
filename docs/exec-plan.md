@@ -43,7 +43,7 @@ implementer
 
 ---
 
-### [New] STORY-2: Write the invariants as a testable specification
+### [InDevelopment] STORY-2: Write the invariants as a testable specification
 
 Issue: https://github.com/eulerline/eulerline/issues/1
 
