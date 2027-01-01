@@ -37,6 +37,8 @@ These hold on every platform. A design that breaks one is wrong.
 - **Thin platform adapters** for what git cannot answer: reading a change request, reading a CI result for a commit, giving feedback, and checking branch protection.
 - **A defined client interface** (commands, exit codes, an outcome record) so that people, scripts and agent harnesses can enqueue changes and read what happened.
 
+Eulerline is one of a small family of tools. How they fit together, and what each one owns and does not own, is in the component map in [eulerline/design](https://github.com/eulerline/design).
+
 Planned order of platforms: GitHub, then Azure DevOps, then GitLab.
 
 ## Not goals, for now
