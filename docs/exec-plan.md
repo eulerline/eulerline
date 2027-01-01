@@ -12,7 +12,9 @@ None recorded yet. The invariants in the README are the acceptance contract unti
 
 ## Stories
 
-### [InDevelopment] STORY-1: Set the repository up for governed agent work
+### [Deployed] STORY-1: Set the repository up for governed agent work
+
+PR: https://github.com/eulerline/eulerline/pull/14
 
 #### Satisfies
 - none
@@ -29,6 +31,34 @@ Declare the governance rung and the protected paths, record how work is tracked 
 
 #### Verify
 `git ls-files --error-unmatch .claude/gate.json .claude/onboarding.json forge.env feedback.env`
+
+#### Feature toggle
+none
+
+#### Dependencies
+none
+
+#### Routing
+implementer
+
+---
+
+### [New] STORY-2: Write the invariants as a testable specification
+
+Issue: https://github.com/eulerline/eulerline/issues/1
+
+#### Satisfies
+- none
+
+#### Approach
+Write `docs/invariants.md` from the five invariants in the README and the reasons in `docs/design-notes.md`. State each invariant precisely enough that a test can violate it. For each one, name the failure it prevents, how a run detects a violation, and at least one concrete counter-example a test could build. List what the queue stores and show that each item is either derivable from the platform and git, or safe to lose. Give each invariant a stable id so that later issues can point at the one they protect. Do not reopen a decision recorded in the design notes; where the specification needs one that is still an open question there, say so in the document instead of deciding it. Link the new file from the README's Invariants section.
+
+#### Target files
+- docs/invariants.md
+- README.md
+
+#### Verify
+`git ls-files --error-unmatch docs/invariants.md`
 
 #### Feature toggle
 none
