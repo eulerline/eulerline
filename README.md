@@ -29,6 +29,8 @@ These hold on every platform. A design that breaks one is wrong.
 4. **Stored state is a cache.** Everything that matters can be rebuilt from the platform and from git. A crashed run needs no recovery step.
 5. **It fails closed.** An answer it cannot read is never treated as a pass.
 
+[The invariants as a testable specification](docs/invariants.md) gives each one an id, `INV-1` to `INV-5`, and counter-examples a test can build.
+
 ## Shape
 
 - **One program, no server.** It runs as a CI job on your platform, or from a terminal. Each run looks at the facts, takes the next step, and exits.
