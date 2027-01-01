@@ -1,0 +1,58 @@
+name: CI
+
+# The one check that branch protection on main requires. It is small because
+# there is no code yet: it grows with the repository, and its job name stays
+# `ci` so the protection rule keeps pointing at it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the older run; every commit on main
+# keeps its own run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Inline links only: [text](target). Reference-style links and HTML
+      # attributes are not checked. It fails when it cannot list or read the
+      # files, and prints how many links it checked.
+      - name: Inline relative links in Markdown files resolve
+        run: |
+          list=$(mktemp)
+          git ls-files -z -- '*.md' > "$list"
+          [ -s "$list" ] || { echo "::error::no Markdown files to check"; exit 1; }
+          fail=0
+          count=0
+          while IFS= read -r -d '' file; do
+            dir=$(dirname -- "$file")
+            links=$(grep -aoE '\]\([^)]+\)' -- "$file") || [ "$?" -eq 1 ]
+            while IFS= read -r target; do
+              target=${target#](}
+              target=${target%)}
+              [[ $target =~ ^[a-z][a-z0-9+.-]*: ]] && continue
+              path=${target%%#*}
+              [ -z "$path" ] && continue
+              count=$((count + 1))
+              case $path in /*) resolved=.$path ;; *) resolved=$dir/$path ;; esac
+              if [ ! -e "$resolved" ]; then
+                echo "::error file=$file::broken link: $target"
+                fail=1
+              fi
+            done <<< "$links"
+          done < "$list"
+          echo "checked $count relative links"
+          exit "$fail"
