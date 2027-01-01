@@ -1,0 +1,4 @@
+# Session-local files written by coding agents
+.claude/wi-context.json
+.claude/.cc-writes/
+.claude/settings.local.json

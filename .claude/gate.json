@@ -1,0 +1,13 @@
+{
+  "//governance": "The rung the maintainer chose at onboarding, recorded in .claude/onboarding.json. A dial not declared here takes the value this profile prescribes.",
+  "governance": "adopting",
+
+  "//protected": "Edits to these paths need a tracked work item. Everything else is free to edit. This file and the onboarding record protect themselves.",
+  "protected": [
+    ".github/**",
+    ".claude/gate.json",
+    ".claude/onboarding.json",
+    "forge.env",
+    "feedback.env"
+  ]
+}
