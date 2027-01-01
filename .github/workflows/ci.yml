@@ -58,7 +58,8 @@ jobs:
               fail=1
             fi
           done < "$info"
-          git check-attr -z --stdin working-tree-encoding filter < "$list" > "$info"
+          # --cached, as the checkout can re-encode .gitattributes itself.
+          git check-attr --cached -z --stdin working-tree-encoding filter < "$list" > "$info"
           while IFS= read -r -d '' file && IFS= read -r -d '' attr && IFS= read -r -d '' value; do
             if [ "$value" != unspecified ]; then
               error "$file" "a Markdown file must not have the git attribute $attr"
@@ -233,11 +234,13 @@ jobs:
       # Letters and digits glued to the front, and letters, digits, `/`, `-` and
       # `_` glued to the end, belong to the id, so INV-1/A, INV-1b, INV-1/,
       # XINV-1 and the range INV-1/a-f fail. INV-1/INV-2 is two citations, and
-      # other punctuation ends an id. INV- with none of these after it, as in
+      # other punctuation ends an id, as does a `-` or `_` with no letter, digit
+      # or `/` after it. INV- with no letter, digit or `/` after it, as in
       # INV-<n>, is ignored.
       # Errors it misses: an id not spelled INV-, such as inv-1; what follows
-      # other punctuation or a space, as in INV-1.a; a second definition in a
-      # quote, a table or an underlined heading, which counts as a citation.
+      # other punctuation or a space, as in INV-1.a; a last `-` or `_`, as in
+      # INV-1-; a second definition in a quote, a table or an underlined heading,
+      # which counts as a citation.
       # Code blocks and HTML comments are read like any other text, so a
       # definition there counts (a missed error), and an example id there has to
       # be defined (a false failure).
