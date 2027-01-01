@@ -27,19 +27,50 @@ jobs:
         with:
           persist-credentials: false
 
-      # Inline links only: [text](target). Reference-style links and HTML
-      # attributes are not checked. It fails when it cannot list or read the
-      # files, and prints how many links it checked.
+      # Inline links, [text](target), in every tracked .md and .markdown file.
+      # It fails when it cannot list or read the files, and prints how many links
+      # it checked. It also fails when a Markdown file is a symbolic link, or has
+      # a git attribute that can make the checkout differ from the commit
+      # (working-tree-encoding, filter). The steps below rely on that: they do
+      # not run when this one fails.
+      # Errors it misses: reference-style links, HTML attributes, and a target
+      # that is not on one line. Good links it fails: one with a title, angle
+      # brackets, a ?query, a %-escape, a `)` or an upper-case scheme, which are
+      # all read as part of the file name, and one in a code sample.
       - name: Inline relative links in Markdown files resolve
         run: |
           list=$(mktemp)
-          git ls-files -z -- '*.md' > "$list"
+          info=$(mktemp)
+          error() { # escapes what the runner would read as syntax
+            local file=${1//'%'/%25} text=${2//'%'/%25}
+            file=${file//$'\r'/%0D} text=${text//$'\r'/%0D}
+            file=${file//$'\n'/%0A} text=${text//$'\n'/%0A}
+            file=${file//:/%3A}
+            printf '::error file=%s::%s\n' "${file//,/%2C}" "$text"
+          }
+          git ls-files -z -- ':(icase)*.md' ':(icase)*.markdown' > "$list"
           [ -s "$list" ] || { echo "::error::no Markdown files to check"; exit 1; }
           fail=0
+          git ls-files -s -z -- ':(icase)*.md' ':(icase)*.markdown' > "$info"
+          while IFS= read -r -d '' entry; do
+            if [[ $entry == 120000* ]]; then
+              error "${entry#*$'\t'}" "a Markdown file must not be a symbolic link"
+              fail=1
+            fi
+          done < "$info"
+          git check-attr -z --stdin working-tree-encoding filter < "$list" > "$info"
+          while IFS= read -r -d '' file && IFS= read -r -d '' attr && IFS= read -r -d '' value; do
+            if [ "$value" != unspecified ]; then
+              error "$file" "a Markdown file must not have the git attribute $attr"
+              fail=1
+            fi
+          done < "$info"
+          [ "$fail" -eq 0 ] || exit 1
           count=0
           while IFS= read -r -d '' file; do
             dir=$(dirname -- "$file")
-            links=$(grep -aoE '\]\([^)]+\)' -- "$file") || [ "$?" -eq 1 ]
+            links=$(grep -aoE '\]\([^)]+\)' -- "$file" 2> /dev/null) || [ "$?" -eq 1 ] ||
+              { error "$file" "cannot read the file"; exit 1; }
             while IFS= read -r target; do
               target=${target#](}
               target=${target%)}
@@ -49,7 +80,7 @@ jobs:
               count=$((count + 1))
               case $path in /*) resolved=.$path ;; *) resolved=$dir/$path ;; esac
               if [ ! -e "$resolved" ]; then
-                echo "::error file=$file::broken link: $target"
+                error "$file" "broken link: $target"
                 fail=1
               fi
             done <<< "$links"
@@ -57,47 +88,81 @@ jobs:
           echo "checked $count relative links"
           exit "$fail"
 
-      # The same inline links, when they carry a #fragment: the target has to be
-      # a Markdown file with a heading whose anchor is the fragment. Headings are
-      # `#` lines outside fenced code blocks, also inside an HTML comment. Not
-      # handled: reference-style links, underlined headings, headings in lists or
-      # quotes, HTML anchors, and non-ASCII letters, which are dropped. In a
-      # heading only backticks and inline links are reduced to their text, not
-      # images, HTML, entities or _emphasis_.
+      # The same inline links, when they carry a #fragment and lead to a Markdown
+      # file: that file needs a heading whose anchor is the fragment. A fragment
+      # on any other target, such as main.go#L1, is counted as skipped. Headings
+      # are `#` lines. Fenced code blocks are left out, for links and headings.
+      # Errors it misses: what the step above misses; a link to a `#` line in an
+      # HTML comment or in YAML front matter, which counts as a heading.
+      # Good links it fails: one in an inline code span, an indented code block or
+      # a fenced block in a quote; one to an underlined heading, a heading in a
+      # quote or on a list marker's line, or an HTML anchor; one with a %-escape.
+      # Both: in a heading, non-ASCII letters are dropped, and images, HTML,
+      # entities, emoji codes and _emphasis_ are not reduced to their text, so the
+      # right anchor fails and a wrong one passes. A fence line counts at any
+      # indentation, and an unclosed block runs to the end of the file even if
+      # its list item ends, so links and headings after it are not seen.
+      # A relative target over 1000 bytes is an error, and so is a heading over
+      # 1000 bytes in a file that such a link leads to.
       - name: Heading anchors in Markdown links exist
         run: |
           export LC_ALL=C
           list=$(mktemp)
+          raw=$(mktemp)
           text=$(mktemp)
-          git ls-files -z -- '*.md' > "$list"
+          error() { # escapes what the runner would read as syntax
+            local file=${1//'%'/%25} text=${2//'%'/%25}
+            file=${file//$'\r'/%0D} text=${text//$'\r'/%0D}
+            file=${file//$'\n'/%0A} text=${text//$'\n'/%0A}
+            file=${file//:/%3A}
+            printf '::error file=%s::%s\n' "${file//,/%2C}" "$text"
+          }
+          git ls-files -z -- ':(icase)*.md' ':(icase)*.markdown' > "$list"
           [ -s "$list" ] || { echo "::error::no Markdown files to check"; exit 1; }
-          error() { printf '::error file=%s::%s\n' "${1//[$'\r\n']/?}" "${2//[$'\r\n']/?}"; }
+          scheme_re='^<?[a-z][a-z0-9+.-]*:'
+          fence_re='^[[:blank:]]*(([-*+]|[0-9]+[.)])[[:blank:]]+)*(`{3,}|~{3,})(.*)$'
           heading_re='^ {0,3}#{1,6}[[:blank:]]+(.*)$'
           closing_re='^(.*[[:blank:]])?#+[[:blank:]]*$'
-          fence_re='^ {0,3}(`{3,}|~{3,})(.*)$'
-          link_re='\[([^][]*)\]\([^()]*\)'
-          declare -A loaded anchors seen
+          link_re='\[([^][]*)\]\(([^()]|\([^()]*\))*\)'
+          # anchors holds, for each anchor, the last -<n> given to a repeat of it.
+          declare -A loaded anchors
+          fail=0
 
-          # Records the anchor of every heading in file $1.
-          load_anchors() {
-            local file=$1 line title slug n marker rest open=''
-            cat -- "$file" > "$text" || { error "$file" "cannot read the file"; exit 1; }
+          # Copies file $1 to $text without its fenced code blocks.
+          unfence() {
+            local line item marker rest open=''
+            { [ -f "$1" ] && cat -- "$1" > "$raw" 2> /dev/null; } ||
+              { error "$1" "cannot read the file"; exit 1; }
             while IFS= read -r line || [ -n "$line" ]; do
               line=${line%$'\r'}
               if [[ $line =~ $fence_re ]]; then
-                marker=${BASH_REMATCH[1]}
-                rest=${BASH_REMATCH[2]}
-                if [ -z "$open" ]; then
-                  # Backticks after the marker make it inline code, not a fence.
-                  [[ $marker == '`'* && $rest == *'`'* ]] || open=$marker
-                elif [[ $marker == "$open"* && -z ${rest//[[:blank:]]/} ]]; then
-                  open=''
+                item=${BASH_REMATCH[1]} marker=${BASH_REMATCH[3]} rest=${BASH_REMATCH[4]}
+                if [ -n "$open" ]; then
+                  if [[ -z $item && $marker == "$open"* && ! $rest =~ [^[:blank:]] ]]; then open=''; fi
+                  continue
                 fi
-                continue
+                # Backticks after the marker make it inline code, not a fence.
+                if [[ $marker != '`'* || $rest != *'`'* ]]; then
+                  open=$marker
+                  continue
+                fi
               fi
-              [ -z "$open" ] || continue
+              [ -n "$open" ] || printf '%s\n' "$line"
+            done < "$raw" > "$text"
+          }
+
+          # Records the anchor of every heading in file $1.
+          load_anchors() {
+            local file=$1 line title slug base n
+            unfence "$file"
+            while IFS= read -r line; do
               [[ $line =~ $heading_re ]] || continue
               title=${BASH_REMATCH[1]}
+              if [ "${#line}" -gt 1000 ]; then
+                error "$file" "a heading is longer than 1000 bytes: ${line:0:60}"
+                fail=1
+                continue
+              fi
               if [[ $title =~ $closing_re ]]; then title=${BASH_REMATCH[1]}; fi
               while [[ $title =~ $link_re ]]; do
                 title=${title%%"${BASH_REMATCH[0]}"*}${BASH_REMATCH[1]}${title#*"${BASH_REMATCH[0]}"}
@@ -106,36 +171,48 @@ jobs:
               slug=${title,,}
               slug=${slug//[!a-z0-9 _-]/}
               slug=${slug// /-}
-              # A repeated anchor gets -1, -2 and so on, in order.
-              n=${seen["$file#$slug"]:-0}
-              seen["$file#$slug"]=$((n + 1))
-              [ "$n" -eq 0 ] || slug=$slug-$n
-              anchors["$file#$slug"]=1
+              # A repeat gets -1, -2 and so on, until the anchor is unused.
+              base=$slug
+              n=${anchors["$file#$base"]:-0}
+              while [ -n "${anchors["$file#$slug"]:-}" ]; do
+                n=$((n + 1))
+                slug=$base-$n
+              done
+              anchors["$file#$slug"]=0
+              anchors["$file#$base"]=$n
             done < "$text"
             loaded["$file"]=1
           }
 
-          fail=0
           count=0
+          skipped=0
           while IFS= read -r -d '' file; do
             dir=$(dirname -- "$file")
-            links=$(grep -aoE '\]\([^)]+\)' -- "$file") || [ "$?" -eq 1 ]
+            unfence "$file"
+            links=$(grep -aoE '\]\([^)]+\)' -- "$text") || [ "$?" -eq 1 ]
             while IFS= read -r target; do
               target=${target#](}
               target=${target%)}
-              [[ $target =~ ^[a-z][a-z0-9+.-]*: ]] && continue
-              target=${target%%[[:space:]]*} # drops a link title
-              [[ $target == *'#'* ]] || continue
-              path=${target%%#*}
-              fragment=${target#*#}
-              [ -z "$fragment" ] && continue
-              count=$((count + 1))
-              case $path in '') resolved=$file ;; /*) resolved=.$path ;; *) resolved=$dir/$path ;; esac
-              if [[ $resolved != *.md || ! -f $resolved ]]; then
-                error "$file" "anchor into something that is not a Markdown file: $target"
+              [[ $target =~ $scheme_re ]] && continue
+              if [ "${#target}" -gt 1000 ]; then
+                error "$file" "a link target is longer than 1000 bytes: ${target:0:60}"
                 fail=1
                 continue
               fi
+              case $target in
+                '<'*) target=${target#<} target=${target%%>*} ;;
+                *) target=${target%%[[:space:]]*} ;; # drops a link title
+              esac
+              [[ $target == *'#'* ]] || continue
+              path=${target%%#*}
+              path=${path%%\?*}
+              fragment=${target#*#}
+              [ -z "$fragment" ] && continue
+              case $path in '') resolved=$file ;; /*) resolved=.$path ;; *) resolved=$dir/$path ;; esac
+              case ${resolved,,} in
+                *.md | *.markdown) count=$((count + 1)) ;;
+                *) skipped=$((skipped + 1)); continue ;;
+              esac
               [ -n "${loaded["$resolved"]:-}" ] || load_anchors "$resolved"
               if [ -z "${anchors["$resolved#$fragment"]:-}" ]; then
                 error "$file" "no heading has this anchor: $target"
@@ -144,32 +221,57 @@ jobs:
             done <<< "$links"
           done < "$list"
           echo "checked $count heading anchors"
+          echo "skipped $skipped fragments on files that are not Markdown"
           exit "$fail"
 
       # An id is INV-<n> or INV-<n>/<letter>. docs/invariants.md defines the first
       # by a heading, `## INV-<n>: `, and the second by a list item,
-      # `- **INV-<n>/<letter>, `. Every other mention in a Markdown file is a
-      # citation. More than one letter after the slash is read as one unknown id,
-      # so a typing error fails. Code blocks are read like any other text.
+      # `- **INV-<n>/<letter>, `. There, every `#` heading or list item that
+      # starts with an id, also after `*`, `_` or a backtick, has to be such a
+      # definition, and the only one of its id.
+      # Every other mention in a Markdown file is a citation of a defined id.
+      # Letters and digits glued to the front, and letters, digits, `/`, `-` and
+      # `_` glued to the end, belong to the id, so INV-1/A, INV-1b, INV-1/,
+      # XINV-1 and the range INV-1/a-f fail. INV-1/INV-2 is two citations, and
+      # other punctuation ends an id. INV- with none of these after it, as in
+      # INV-<n>, is ignored.
+      # Errors it misses: an id not spelled INV-, such as inv-1; what follows
+      # other punctuation or a space, as in INV-1.a; a second definition in a
+      # quote, a table or an underlined heading, which counts as a citation.
+      # Code blocks and HTML comments are read like any other text, so a
+      # definition there counts (a missed error), and an example id there has to
+      # be defined (a false failure).
       - name: Invariant ids in Markdown files are defined once
         run: |
           export LC_ALL=C
           list=$(mktemp)
           lines=$(mktemp)
-          git ls-files -z -- '*.md' > "$list"
+          error() { # escapes what the runner would read as syntax
+            local file=${1//'%'/%25} text=${2//'%'/%25}
+            file=${file//$'\r'/%0D} text=${text//$'\r'/%0D}
+            file=${file//$'\n'/%0A} text=${text//$'\n'/%0A}
+            file=${file//:/%3A}
+            printf '::error file=%s::%s\n' "${file//,/%2C}" "$text"
+          }
+          git ls-files -z -- ':(icase)*.md' ':(icase)*.markdown' > "$list"
           [ -s "$list" ] || { echo "::error::no Markdown files to check"; exit 1; }
-          error() { printf '::error file=%s::%s\n' "${1//[$'\r\n']/?}" "${2//[$'\r\n']/?}"; }
           spec=docs/invariants.md
-          heading='^ {0,3}#{1,6}[[:blank:]]+INV-[0-9]+:'
-          item='^ {0,3}[-*+][[:blank:]]+\*\*INV-[0-9]+/[a-z],'
-          grep -aoE "$heading|$item" -- "$spec" > "$lines" ||
+          token='INV-([_-]*[A-Za-z0-9/])+'
+          starts='^[[:blank:]]*(#{1,6}|[-*+]|[0-9]+[.)])[[:blank:]]+[*_`]*'
+          heading='^ {0,3}#{1,6}[[:blank:]]+(INV-[0-9]+):'
+          item='^ {0,3}[-*+][[:blank:]]+\*\*(INV-[0-9]+/[a-z]),'
+          grep -aE "$starts$token" -- "$spec" > "$lines" 2> /dev/null ||
             { error "$spec" "cannot read the file, or it defines no id"; exit 1; }
           fail=0
           definitions=0
           declare -A defined
           while IFS= read -r line; do
-            id=INV-${line#*INV-}
-            id=${id%[:,]}
+            if [[ ! $line =~ $heading && ! $line =~ $item ]]; then
+              error "$spec" "starts with an id but is not a definition: ${line:0:60}"
+              fail=1
+              continue
+            fi
+            id=${BASH_REMATCH[1]}
             definitions=$((definitions + 1))
             if [ -n "${defined["$id"]:-}" ]; then
               error "$spec" "defined more than once: $id"
@@ -179,7 +281,9 @@ jobs:
           done < "$lines"
           mentions=0
           while IFS= read -r -d '' file; do
-            ids=$(grep -aoE 'INV-[0-9]+(/[a-z]+)?' -- "$file") || [ "$?" -eq 1 ]
+            ids=$(grep -aoE "[A-Za-z0-9]*$token" -- "$file" 2> /dev/null) || [ "$?" -eq 1 ] ||
+              { error "$file" "cannot read the file"; exit 1; }
+            ids=${ids//'/INV-'/$'\n'INV-}
             while IFS= read -r id; do
               [ -z "$id" ] && continue
               mentions=$((mentions + 1))
