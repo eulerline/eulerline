@@ -97,7 +97,7 @@ implementer
 
 ---
 
-### [New] STORY-4: Spike the queue as a CI job with its own identity
+### [InDevelopment] STORY-4: Spike the queue as a CI job with its own identity
 
 Issue: https://github.com/eulerline/eulerline/issues/4
 
