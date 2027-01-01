@@ -25,7 +25,7 @@ No setup tried was both readable and binding, so no run could confirm clause 1 o
 
 Findings that matter for the design:
 
-1. **A readable setting is not proof that the platform enforces it.** Classic protection told the app that administrators are bound and that only the app may push. About a minute later an administrator pushed to main, and the platform accepted it.
+1. **A readable setting is not proof that the platform enforces it.** Classic protection told the app that administrators are bound and that only the app may push. About a minute later, with the ruleset switched off, an administrator pushed to main, and the platform accepted it.
 2. **The ruleset's bypass list was hidden from the app, and the answer does not say so clearly.** REST leaves the field out. GraphQL reports no error and returns one empty entry in place of the app. A run must treat both as "could not be read", never as "nobody".
 3. **A repository-level key reached every branch that was tried.** An environment limited to main refused the one other branch that was tried, by push and by dispatch, and two `pull_request` runs.
 4. **The definition on main gets the key.** So a change to the key-holding workflow is dangerous once it lands, and the queue is what lands changes.
@@ -34,7 +34,7 @@ Findings that matter for the design:
 
 Decisions for the operator. The details are under [open questions](#open-questions-for-the-design), with the same numbers:
 
-1. **How does a run confirm who may write to main?** The read-only routes have been run and did not confirm it. What is left: amend INV-2 to what a ruleset lets a run confirm, or let another identity read the list, or give the app Administration write, which lets it change its own rule.
+1. **How does a run confirm who may write to main?** The read-only routes have been run and did not confirm it. What is left: amend INV-2 to what a ruleset lets a run confirm, or let another identity read the list, or give the app Administration write, which lets it change its own rule. Each choice needs INV-2 changed: the first in clause 1 or 3, the second in clause 3, the third in clause 2. None of them shows that the platform enforces what was read.
 2. **Which protection setup binds the app?** Two rulesets were not tried. Classic protection alone, as configured here, did not refuse an administrator.
 3. **Who controls a change to the key-holding workflow?** Keep such changes out of the queue, or put an approval in front of the key, such as required reviewers on the environment. Documented only: in a private repository, required reviewers need GitHub Enterprise.
 4. **What wakes the queue?** A dispatch on main, which got a working key. A push to main, where only a non-empty secret was shown. A timer or `pull_request_target`, which were not run; the second is also a risk.
@@ -59,9 +59,9 @@ The configuration changed during the day. Times are UTC.
 | From 19:04 | The rule "restrict updates" has been added to the same ruleset. The environment `queue` exists, still without a secret. | Experiments 4, 5 and 6 |
 | From 21:01 | The environment has a secret too. A later run showed that it was not a usable key. The repository-level copy of the key is still there. | Experiment 1 with the environment, the last three rows with the repository-level secret, second run of experiment 3 |
 | Checked at 21:16 | The operator has deleted the repository-level secret. | None |
-| From 21:50 | `read-protection.yml` is on main. Classic branch protection is added on main, beside the active ruleset: only the app may push, administrators are bound, forced pushes and deletions are off. It requires no pull request and no status check. | [53204994719](https://github.com/eulerline/scratch-queue/actions/runs/53204994719), failed: no usable key |
-| From 22:14 | The operator has stored a new, working key as the environment secret, and reports that Administration read was added to the app. | [53208488282](https://github.com/eulerline/scratch-queue/actions/runs/53208488282) |
-| By 22:34 | The operator has accepted the new permission on the app's installation. | [53210169994](https://github.com/eulerline/scratch-queue/actions/runs/53210169994) |
+| From 21:50 | `read-protection.yml` is on main. Classic branch protection is added on main, beside the active ruleset: only the app is in the push list, the setting that binds administrators is on, forced pushes and deletions are set to off. It requires no pull request and no status check. | [53204994719](https://github.com/eulerline/scratch-queue/actions/runs/53204994719), failed: no usable key |
+| From 22:14 | The operator has stored a new, working key as the environment secret, and reports that Administration read was added to the app and accepted. | [53208488282](https://github.com/eulerline/scratch-queue/actions/runs/53208488282) |
+| By 22:34 | After that run got 403, the operator has accepted the new permission on the installation's page. | [53210169994](https://github.com/eulerline/scratch-queue/actions/runs/53210169994) |
 | 22:35 | The ruleset is off for one push by an administrator, then on again. Classic protection stays as it was. | The trial in [experiment 3](#experiment-3-reading-the-protection-rule) |
 
 - **State now**, from the record of the spike and not shown by a run: both protections are active on main. Main holds one extra, empty commit from the trial, `8b84cdc`. The app still has Administration read.
@@ -72,10 +72,10 @@ The configuration changed during the day. Times are UTC.
 
 **How the credential was handled.** The keys were used only inside the scratch workflows. The probes print whether a secret is non-empty, as `true` or `false`, and never the value. Where a log lists the key or a token as an input, it is masked. The saved logs, those of the three `read-protection` runs included, were searched for the header of a private key and for strings shaped like a GitHub token. None was found. Not every log was saved, for example not those of the push-triggered probes at 21:50 and 22:35. Those that were not saved were not searched.
 
-**What is left: one key.** There have been two.
+**What should be left: one key.** The record knows of two.
 
-- **The first** was the repository-level secret, which runs on other branches could get. That copy is gone, as checked through the API. The operator reports that the key itself has since been deleted in the app's settings.
-- **The second** was generated by the operator and is now the environment secret. According to the operator it is the only key left. Delete it when the spike ends, and in any case before the app is installed on another repository.
+- **The first** was the repository-level secret, which runs on other branches could get. That copy is gone, as checked through the API. After the `read-protection` runs the operator reported that the key itself is deleted in the app's settings; when it was deleted is not recorded.
+- **The second** was generated by the operator and is now the environment secret. No other key is known, but the app's key list was not recorded. When the spike ends, and in any case before the app is installed on another repository, open the app's key list and delete every key in it.
 
 Deleting or replacing a secret does not revoke a key. Documented only: an app can have several private keys at once, and they do not expire; each must be deleted in the app's settings ([managing private keys](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)).
 
@@ -203,9 +203,9 @@ The list does exist: when an administrator created the ruleset from a workstatio
 
 **Classic branch protection.** With Administration read, the app could read it, and the one change that was tried was refused. It read that administrators are bound, that only the app may push, and that forced pushes and deletions are off. The last two were read, not tested against the app.
 
-An earlier run, after the operator had reported the permission as added, still got 403 on classic protection, and an error from GraphQL ([53208488282](https://github.com/eulerline/scratch-queue/actions/runs/53208488282)). One query asked for both the ruleset and classic protection, so the error does not show which of the two was refused. See [minimum permissions](#minimum-permissions).
+An earlier run, after the operator had reported the permission as added and accepted, still got 403 on classic protection, and an error from GraphQL ([53208488282](https://github.com/eulerline/scratch-queue/actions/runs/53208488282)). One query asked for both the ruleset and classic protection, so the error does not show which of the two was refused. See [minimum permissions](#minimum-permissions).
 
-**Observed: classic protection did not refuse an administrator.** About a minute after that read, with the ruleset switched off and classic protection left as it was, an administrator who is not in the push list pushed a commit to main. The platform accepted it. The push moved main from `43005c3` to `8b84cdc` and started [53210309103](https://github.com/eulerline/scratch-queue/actions/runs/53210309103). This is counter-example INV-2/d. **A readable setting is not proof that the platform enforces it. Reading classic protection cannot by itself confirm clause 1 of INV-2.**
+**Observed: classic protection did not refuse an administrator.** About a minute after the read in run [53210169994](https://github.com/eulerline/scratch-queue/actions/runs/53210169994), with the ruleset switched off and classic protection left as it was, an administrator who is not in the push list pushed a commit to main. The platform accepted it. The push moved main from `43005c3` to `8b84cdc` and started [53210309103](https://github.com/eulerline/scratch-queue/actions/runs/53210309103). This is counter-example INV-2/d. **A readable setting is not proof that the platform enforces it. Reading classic protection cannot by itself confirm clause 1 of INV-2.**
 
 Limits of that trial:
 
@@ -236,7 +236,7 @@ Limits of that trial:
 
 - **Confirming clause 1** ("The platform rejects every update of main by any other identity, administrators included") needs two things: the full list of who may update main, and a rule that holds.
   - With the ruleset, the app did not get the list. A second writer in it, as in INV-2/a, could not be told from a correct setup over REST. Over GraphQL it might show as a second empty entry; that was not tried.
-  - With classic protection, the app got a list with only itself in it, and the setting that binds administrators. An administrator could push all the same. A run that trusted the answer would have confirmed clause 1 when it did not hold, and every later run would read the same answer.
+  - With classic protection, the app got a list with only itself in it, and the setting that binds administrators. With classic protection alone, an administrator could push all the same. A run that trusted the answer would have confirmed clause 1 when it did not hold, and every later run would read the same answer.
 - **Confirming clause 2** ("The queue's identity has ordinary write access and no bypass") is about the app itself. For the ruleset used here, the app's answer about itself is `always`, which does not confirm the clause. See [experiment 5](#experiment-5-protection). For classic protection, the app read that forced pushes and deletions are off. Whether the platform refuses them from the app was not tested.
 
 With the ruleset, a run that follows clause 3 would stop every time and land nothing. A run that reads the missing field or the empty entry as "nobody else" would break INV-2, and INV-5 as well, which treats an incomplete answer as unreadable.
@@ -377,7 +377,7 @@ The minimum is not established. What follows is what the app had, which is more 
 
 The app could also list and read rulesets without Administration read, but not the bypass list ([53184397910](https://github.com/eulerline/scratch-queue/actions/runs/53184397910)).
 
-**Adding Administration read.** After the operator had reported it as added, one run still got 403 on classic protection ([53208488282](https://github.com/eulerline/scratch-queue/actions/runs/53208488282)). After the operator accepted it on the installation, the next run got 200 ([53210169994](https://github.com/eulerline/scratch-queue/actions/runs/53210169994)). The cause of the first 403 was not established. Documented only: a new permission takes effect on an installation only once it is approved there.
+**Adding Administration read.** After the operator had reported it as added and accepted, one run still got 403 on classic protection ([53208488282](https://github.com/eulerline/scratch-queue/actions/runs/53208488282)). The operator then accepted it on the installation's page, and the next run got 200 ([53210169994](https://github.com/eulerline/scratch-queue/actions/runs/53210169994)). The cause of the first 403 was not established. Documented only: a new permission takes effect on an installation only once it is approved there.
 
 Two facts were observed with the built-in job token:
 
@@ -406,11 +406,15 @@ None of these is decided here, and this report changes no decision in the design
    - Another identity, with the right to read the list, checks it outside the queue's run. Not run. The queue would then rely on an answer it did not read itself. Documented only: an identity that can read a ruleset's bypass list over REST can also change that ruleset.
    - The app gets Administration write and reads the list itself. Not run. The queue could then change its own rule.
 
+   Each choice needs INV-2 changed. The first changes clause 1, to promise less, or clause 3, to confirm less. The second changes clause 3, because the run no longer confirms by its own read. The third changes clause 2, because Administration write is more than ordinary write access.
+
+   None of the three shows that the platform enforces what was read. The second and third would give the run the full list, which is one of the two things clause 1 needs. That the ruleset holds was seen only for the job token and one administrator, and not by the run that read it.
+
    One cheap experiment is an option before amending, not a reason to wait: does the number of empty GraphQL entries follow the real list? Add a second entry and read it again, and read the empty list of a ruleset without exceptions. Even if the number follows, "one entry, and the app can bypass" is an inference about who that entry is, and INV-5 treats an incomplete answer as unreadable.
 
    Using both protections together does not obviously help. This is an inference, not a run: refusing an administrator would rest on the ruleset, whose list is hidden, and classic protection did not stop one.
 2. **Which protection setup gives the app the right to fast-forward main and nothing more?**
-   - Two rulesets, as described in [experiment 5](#experiment-5-protection). Would the app then read `never` for the ruleset against forced pushes and deletion, and so confirm clause 2 of INV-2? Not run.
+   - Two rulesets, as described in [experiment 5](#experiment-5-protection). Would the app then read `never` for the ruleset against forced pushes and deletion? Not run. That would be the setting only. For clause 2 of INV-2, a forced push and a deletion by the app also have to be tried.
    - Classic protection alone, as configured here, did not refuse an administrator. It read forced pushes and deletions as off, but neither that nor a landing by the app was tested under it.
 3. **Who controls a change to the key-holding workflow, or to anything it executes?** A change to the test that judges it raises the same question.
    - The queue refuses such changes. They then need another way to main, which clause 1 of INV-2 does not allow today.
@@ -427,7 +431,7 @@ None of these is decided here, and this report changes no decision in the design
 8. **Who removes candidate branches, and who may write to them?**
 9. **How many lost races are acceptable once each one costs a CI run?** One change out of ten needed eight attempts here.
 
-To do when the spike ends: delete the remaining key in the app's settings, in any case before the app is installed on another repository. To do before a real app is set up: find the minimum permissions by running the steps that were [not run](#minimum-permissions), and grant no more than that.
+To do when the spike ends, and in any case before the app is installed on another repository: open the app's key list and delete every key in it. To do before a real app is set up: find the minimum permissions by running the steps that were [not run](#minimum-permissions), and grant no more than that.
 
 ## How to reproduce
 
@@ -440,7 +444,7 @@ The [setup](#setup) table gives the order of the configuration changes. The part
 | Classic branch protection, from 21:50 | On `main`. `enforce_admins` true; push restricted to the app, no users and no teams; `allow_force_pushes` and `allow_deletions` false; no required pull request and no required status check. |
 | Environment | `queue`, deployment branches limited to the exact name `main`, administrator bypass on |
 | Repository variable | `QUEUE_APP_ID`, the app's id |
-| Repository-level secret | `QUEUE_APP_PRIVATE_KEY`, the app's first key. **Deleted before the `read-protection` runs.** |
+| Repository-level secret | `QUEUE_APP_PRIVATE_KEY`, the app's first key. **The secret was deleted before the `read-protection` runs.** The operator reported the key itself as deleted only after them; when it was deleted is not recorded. |
 | Environment secret | `QUEUE_APP_KEY_ENV` in `queue`. At first a value that was not a usable key; from 22:14 the app's second key. |
 | Default workflow permissions | read |
 
