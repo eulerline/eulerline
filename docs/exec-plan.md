@@ -6,7 +6,7 @@ The plan itself is the open GitHub issues. A story is added here when an issue i
 
 ## Requirements
 
-None recorded yet. The invariants in the README are the acceptance contract until `docs/invariants.md` exists (issue #1).
+None recorded yet. The invariants in [`docs/invariants.md`](invariants.md) are the acceptance contract. A story names the invariant it protects by id, `INV-1` to `INV-5`.
 
 ---
 
@@ -60,6 +60,31 @@ Write `docs/invariants.md` from the five invariants in the README and the reason
 
 #### Verify
 `git ls-files --error-unmatch docs/invariants.md`
+
+#### Feature toggle
+none
+
+#### Dependencies
+none
+
+#### Routing
+implementer
+
+---
+
+### [New] STORY-3: Check heading anchors and invariant ids in CI
+
+#### Satisfies
+- none
+
+#### Approach
+Extend the `ci` job in `.github/workflows/ci.yml`; keep the job name `ci`, since branch protection requires it. Two checks over the tracked Markdown files, beside the existing link check. First, when an inline relative link carries a `#fragment`, the target file must have a heading whose anchor, as GitHub renders it, equals the fragment; a link that is only `#fragment` is checked against the file it is in. Second, every invariant id (`INV-<n>`) and counter-example id (`INV-<n>/<letter>`) cited in any tracked Markdown file must be defined exactly once in `docs/invariants.md`: an invariant by its heading, a counter-example by its list item. Like the existing step, each check fails when it cannot list or read the files, and prints how many references it checked. Show each check failing before it is trusted: run it against a copy with a broken anchor, an undefined id and a duplicated definition, and give the output in the pull request. Keep the workflow's permissions and the pinned action as they are.
+
+#### Target files
+- .github/workflows/ci.yml
+
+#### Verify
+`grep -q INV- .github/workflows/ci.yml`
 
 #### Feature toggle
 none
