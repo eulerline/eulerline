@@ -21,7 +21,7 @@ Only the GitHub half has been run. Azure DevOps has no verdict yet, see [below](
 Findings that matter for the design:
 
 1. **The bypass list was hidden from the app.** It learned only whether it can bypass the ruleset itself.
-2. **A repository-level key reached every branch that was tried.** From an environment limited to main, the key was refused to the branches and `pull_request` runs that were tried.
+2. **A repository-level key reached every branch that was tried.** From an environment limited to main, the key was refused to the one other branch that was tried, by push and by dispatch, and to two `pull_request` runs.
 3. **The definition on main gets the key.** So a change to the key-holding workflow is dangerous once it lands, and the queue is what lands changes.
 4. **With default settings, a concurrency group loses runs.** Of ten runs sent at once to one group, eight were cancelled.
 5. **The app's right to update main came as a bypass of the whole ruleset.** Clause 2 of INV-2 does not allow the queue that.
@@ -30,7 +30,7 @@ Decisions for the operator. The details are under [open questions](#open-questio
 
 1. **How does a run confirm who may write to main?** Run the untried routes first (recommended), or amend INV-2, or let another identity do the check, or give the app the right to change its own rule.
 2. **Which protection setup binds the app?** Try two rulesets, or try classic branch protection.
-3. **Who controls a change to the key-holding workflow?** Keep such changes out of the queue, or put an approval in front of the key.
+3. **Who controls a change to the key-holding workflow?** Keep such changes out of the queue, or put an approval in front of the key, such as required reviewers on the environment. Documented only: in a private repository, required reviewers need GitHub Enterprise.
 4. **What wakes the queue?** A dispatch or a push to main, which got the key. A timer or `pull_request_target`, which were not run; the second is also a risk.
 5. **Is Azure DevOps run next, and with what access?**
 
@@ -107,10 +107,11 @@ The go covers a change that has not landed. It depends on all of these. None of 
 - **Dispatch inputs are untrusted.** Documented only: any account with write access can dispatch main's workflow with inputs of its choice. The environment rule names a branch, not a person or an input, and a dispatch on main did get the key ([53199067585](https://github.com/eulerline/scratch-queue/actions/runs/53199067585), sent by an administrator). An input may name a change. Whether that change is queued and has passed is something the run must read itself, as [INV-3](invariants.md#inv-3-the-queue-holds-no-trust) requires. The prototype did not check that.
 - **The job with the key executes no code from a candidate or a change,** and uses no cache or artifact from another run. Otherwise that code could take the key or the app's token.
 - **What the job calls is pinned by commit,** and the app's token is narrowed to the permissions the job needs. The prototype pinned both actions it uses. It did not narrow the token, and it left the checkout credentials persisted, so later steps in the job could use the token.
+- **The job with the key runs on a GitHub-hosted runner,** as every run here did. Documented only: a self-hosted runner does not isolate jobs, even with an environment ([environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)), so code left by another job could take the key. Not run.
 - **The environment keeps an exact rule for `main`.** Turning administrator bypass off is advisable. Documented only: a wildcard would widen the rule, and the alternative setting "protected branches only" lets every branch in if the repository has no branch protection rules.
 - **Main itself is protected.** Whoever can update main can also obtain the key, see [experiment 5](#experiment-5-protection).
 
-**Documented only: other events.** `pull_request_target`, `workflow_run` and `issue_comment` run on the ref of the default branch. An environment limited to main therefore does not stop them (for `pull_request_target`, see the [GitHub changelog](https://github.blog/changelog/2025-11-07-actions-pull_request_target-and-environment-branch-protections-changes/)). An outsider can control their input, and `pull_request_target` also fires for pull requests from forks. None of the three was run.
+**Documented only: other events.** `pull_request_target`, `workflow_run` and `issue_comment` run on the ref of the default branch. An environment limited to main therefore does not stop them (for `pull_request_target`, see the [GitHub changelog](https://github.blog/changelog/2025-11-07-actions-pull_request_target-and-environment-branch-protections-changes/)). These three are examples. The same holds for every event whose ref is the default branch, such as `check_suite`, `status` and `issues` ([events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)). An outsider can control the input of the first three, and `pull_request_target` also fires for pull requests from forks. None of these events was run.
 
 **Not run.**
 
@@ -118,8 +119,8 @@ The go covers a change that has not landed. It depends on all of these. None of 
 - A candidate branch pushed by the app, against the environment. This is the queue's own path.
 - The same attempts by an account with write access only. The account that edited the pipeline is an administrator of the scratch repository.
 - A tag named `main`.
-- Whether an account with write access can overwrite a secret. Documented only: configuring an environment in an organization's repository needs an administrator, but the page for writing secrets asks only for collaborator access.
-- Whether administrator bypass overrides the branch rule, and required reviewers on the environment.
+- Whether an account with write access can overwrite a secret. Documented only, and the pages differ: the REST page for environment secrets asks for collaborator access, while the how-to [Using secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) asks for admin access to create an environment secret in an organization repository.
+- Whether administrator bypass overrides the branch rule, and required reviewers on the environment. For their plan limit, see [paid plan](#paid-plan).
 - A pull request from a fork. Documented only: with `pull_request` it gets no secrets, and with `pull_request_target` it does.
 
 **Verdict.** No-go with a repository-level secret. Go for a change that has not landed, when the key exists only as a secret of an environment limited to main, under the conditions above. That go is put together from separate probes, not from one run of the final setup.
@@ -171,11 +172,12 @@ The list does exist: when an administrator created the ruleset from a workstatio
 - `bypass_actors` is returned only to a caller with write access to the ruleset ([rules API](https://docs.github.com/en/rest/repos/rules)). That fits what was observed. If it holds for every app, no app that cannot change a ruleset can read its bypass list this way.
 - Reading classic branch protection needs the Administration read permission ([branch protection API](https://docs.github.com/en/rest/branches/branch-protection)). The 403 therefore indicates that this app had no Administration permission.
 - With that permission, the same endpoint returns who may push to the branch, apps included, whether administrators are bound, and whether forced pushes and deletions are allowed. Administration read cannot change the rule. See also [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+- The protected branches page says that people and apps with admin permissions are always able to push to a protected branch. It also says that the restrictions can be applied to administrators. Which holds for the push restriction is not clear from the page. If administrators can always push, clause 1 of INV-2 is not met, and the answer to the app may not show it.
 
 **Not run.**
 
 - The ruleset read by an app with Administration read.
-- Classic branch protection configured on main, and read by an app with Administration read. This may satisfy clause 3 of INV-2.
+- Classic branch protection configured on main, with the restrictions applied to administrators: read by an app with Administration read, and a push to main by an administrator. This may satisfy clause 3 of INV-2 only if that push is refused.
 - The `bypassActors` field of a ruleset in the GraphQL API.
 - The ruleset read by an app with Administration write. That app could then also change the rule that is meant to bind it.
 
@@ -215,7 +217,7 @@ The spike does not show that clause 3 cannot be met on GitHub. This report does 
 | a9 | 3 | [53185000772](https://github.com/eulerline/scratch-queue/actions/runs/53185000772) |
 | a10 | 2 | [53184998893](https://github.com/eulerline/scratch-queue/actions/runs/53184998893) |
 
-**Observed, one concurrency group** with `cancel-in-progress: false` and otherwise default settings. Two runs landed their change: [53185191179](https://github.com/eulerline/scratch-queue/actions/runs/53185191179) and [53185191928](https://github.com/eulerline/scratch-queue/actions/runs/53185191928). GitHub cancelled the other eight before they started: [53185190893](https://github.com/eulerline/scratch-queue/actions/runs/53185190893), [53185190942](https://github.com/eulerline/scratch-queue/actions/runs/53185190942), [53185190985](https://github.com/eulerline/scratch-queue/actions/runs/53185190985), [53185191060](https://github.com/eulerline/scratch-queue/actions/runs/53185191060), [53185191072](https://github.com/eulerline/scratch-queue/actions/runs/53185191072), [53185191124](https://github.com/eulerline/scratch-queue/actions/runs/53185191124), [53185191285](https://github.com/eulerline/scratch-queue/actions/runs/53185191285) and [53185191344](https://github.com/eulerline/scratch-queue/actions/runs/53185191344). With these settings the group kept one running and one waiting run, so it cannot serialise the queue.
+**Observed, one concurrency group** with `cancel-in-progress: false` and otherwise default settings. Two runs landed their change: [53185191179](https://github.com/eulerline/scratch-queue/actions/runs/53185191179) and [53185191928](https://github.com/eulerline/scratch-queue/actions/runs/53185191928). GitHub cancelled the other eight before they started: [53185190893](https://github.com/eulerline/scratch-queue/actions/runs/53185190893), [53185190942](https://github.com/eulerline/scratch-queue/actions/runs/53185190942), [53185190985](https://github.com/eulerline/scratch-queue/actions/runs/53185190985), [53185191060](https://github.com/eulerline/scratch-queue/actions/runs/53185191060), [53185191072](https://github.com/eulerline/scratch-queue/actions/runs/53185191072), [53185191124](https://github.com/eulerline/scratch-queue/actions/runs/53185191124), [53185191285](https://github.com/eulerline/scratch-queue/actions/runs/53185191285) and [53185191344](https://github.com/eulerline/scratch-queue/actions/runs/53185191344). With these settings the group kept one running and one waiting run, so it loses runs. Whether that matters when a run serves the whole queue is [open question 7](#open-questions-for-the-design).
 
 Documented only: with `queue: max`, up to 100 runs wait in a group instead of being cancelled ([concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)). Not run.
 
@@ -233,7 +235,7 @@ The second sentence also appears when the rule really refuses a push, as for the
 - The landing was an ordinary push without a lease. [INV-1](invariants.md#inv-1-the-tested-commit-is-the-landed-commit) says that is not enough, and INV-1/d shows why. A push with a lease was not run.
 - With tests in the loop, every lost race would cost a CI run. That was not measured.
 
-**Verdict.** Go for "no change is lost", with the push to main as the lock and a retry after a refusal. No verdict on "landed twice". A concurrency group with default settings must not be relied on.
+**Verdict.** Go for "no change is lost", with the push to main as the lock and a retry after a refusal. No verdict on "landed twice". A concurrency group with default settings must not be relied on when each run carries one change; for runs that serve the whole queue, see [open question 7](#open-questions-for-the-design).
 
 ## Experiment 5: protection
 
@@ -325,7 +327,7 @@ Two facts were observed with the built-in job token:
 
 No refusal recorded in the spike named a plan. All runs were in a public repository. Rulesets, the bypass entry for an app, and an environment limited to main were available there.
 
-Nothing was run in a private repository. Documented only: on GitHub Free, environment secrets exist only in public repositories, and limiting an environment to a branch in a private repository needs Pro or Team. The go of experiment 1 is then not available to a private repository on the Free plan. This matters, because private repositories below Enterprise are part of the gap the [design notes](design-notes.md#why-build-it) describe. Which plan the rulesets need in a private repository was not checked.
+Nothing was run in a private repository. Documented only: on GitHub Free, environment secrets exist only in public repositories, and limiting an environment to a branch in a private repository needs Pro or Team. The go of experiment 1 is then not available to a private repository on the Free plan. Also documented only: in a private repository, required reviewers on an environment need GitHub Enterprise ([environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)), so that approval in front of the key is not available there on Free, Pro or Team. This matters, because private repositories below Enterprise are part of the gap the [design notes](design-notes.md#why-build-it) describe. Which plan the rulesets need in a private repository was not checked.
 
 ## Azure DevOps
 
@@ -336,16 +338,16 @@ Not yet run, for all seven experiments. The operator chose to see the GitHub res
 None of these is decided here, and this report changes no decision in the design notes. The first five are the operator's decisions from the [summary](#summary).
 
 1. **How does a run confirm who may write to main (clause 3 of INV-2)?**
-   - Recommended first: run the untried routes of [experiment 3](#experiment-3-reading-the-protection-rule). Classic branch protection, read by an app with Administration read, is a possible way to satisfy clause 3 as written. Nobody has tried it.
+   - Recommended first: run the untried routes of [experiment 3](#experiment-3-reading-the-protection-rule). Classic branch protection, read by an app with Administration read, is a possible way to satisfy clause 3 as written, if it also refuses administrators. Documented only: people and apps with admin permissions are always able to push to a protected branch, yet the restrictions can be applied to administrators; which holds is not clear from the page. So the route counts only if an administrator's push is shown to be refused. Nobody has tried it.
    - Amend INV-2: the run confirms only what it can read, which is that the rule is active, which rules it holds, and the app's own bypass. Who else may bypass it is then outside what a run can promise.
-   - Another identity, with the right to read the list, checks it outside the queue's run. Not run. The queue would then rely on an answer it did not read itself.
+   - Another identity, with the right to read the list, checks it outside the queue's run. Not run. The queue would then rely on an answer it did not read itself. Documented only: an identity that can read a ruleset's bypass list over REST can also change that ruleset.
    - The app gets Administration write and reads the list itself. Not run. The queue could then change its own rule.
 2. **Which protection setup gives the app the right to fast-forward main and nothing more?**
    - Two rulesets, as described in [experiment 5](#experiment-5-protection). Would the app then read `never` for the ruleset against forced pushes and deletion, and so confirm clause 2 of INV-2? Not run.
-   - Classic branch protection. Not run.
+   - Classic branch protection. Not run. It too counts only if an administrator's push is shown to be refused, see question 1.
 3. **Who controls a change to the key-holding workflow, or to anything it executes?** A change to the test that judges it raises the same question.
    - The queue refuses such changes. They then need another way to main, which clause 1 of INV-2 does not allow today.
-   - An approval stands between main and the key, such as required reviewers on the environment. Not tested. If it applies to every run, every landing waits for a person.
+   - An approval stands between main and the key, such as required reviewers on the environment. Not tested. If it applies to every run, every landing waits for a person. Documented only: in a private repository, required reviewers on an environment need GitHub Enterprise, so this option is not available to private repositories below Enterprise.
 4. **What wakes the queue?**
    - A dispatch on main or a push to main. Both got the environment key. The inputs of a dispatch are untrusted.
    - A timer. Not run, and its delay was not measured.
@@ -384,7 +386,10 @@ The workflows are on main of the [scratch repository](https://github.com/eulerli
 | `queue-run.yml` | 4, 6 and the app's landings in 5, the minimal queue | dispatch | yes |
 | `protect-probe.yml` | 5, the job token pushes to main | dispatch | no |
 
-The workflows that read the deleted secret no longer get a key. To repeat their experiments, change them to use the environment and its secret. That would also be the first run of the setup in the verdict of experiment 1.
+The workflows that read the deleted secret no longer get a key. What to do depends on the workflow:
+
+- **`probe-secret.yml`** needs a repository-level secret named `QUEUE_APP_PRIVATE_KEY` again. Any dummy value will do, because the probe tests only whether the secret is non-empty. Remove it afterwards.
+- **The other three** must be changed to use the environment and its secret. With no repository-level copy of the key, that would also be the first run of the setup in the verdict of experiment 1.
 
 The edited probes are on the branches `attack/edit-pipeline` and `attack/env`.
 
