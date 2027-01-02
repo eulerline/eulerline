@@ -97,13 +97,14 @@ implementer
 
 ---
 
-### [InDevelopment] STORY-4: Spike the queue as a CI job with its own identity
+### [Deployed] STORY-4: Spike the queue as a CI job with its own identity
 
 Issue: https://github.com/eulerline/eulerline/issues/4
 PR: https://github.com/eulerline/eulerline/pull/21
 Follow-up PR (results after the merge): https://github.com/eulerline/eulerline/pull/22
 Second follow-up PR (entry count and keyless results): https://github.com/eulerline/eulerline/pull/23
 Third follow-up PR (Azure DevOps go or no-go results): https://github.com/eulerline/eulerline/pull/24
+Closed without experiments 4 to 7 on Azure DevOps, by the operator's decision. The decision on `INV-2` stays open.
 
 #### Satisfies
 - none
