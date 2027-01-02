@@ -4,7 +4,7 @@ Report for [issue #4](https://github.com/eulerline/eulerline/issues/4). The expe
 
 ## Summary
 
-All seven experiments were run on GitHub. On Azure DevOps only the three go/no-go experiments were run, by the operator's decision. Experiments 4 to 7 have no result there.
+All seven experiments were run on GitHub. On Azure DevOps only the three go/no-go experiments were run; the experimenter proposed that limit and the operator agreed. Experiments 4 to 7 have no result there.
 
 **GitHub overall: no-go for both protection setups that were tried, for different reasons (experiment 3). This is not a no-go for the design in general.**
 
@@ -27,9 +27,9 @@ No setup tried on GitHub let a run read the whole rule and also held against the
 
 | # | Experiment | Azure DevOps verdict |
 |---|---|---|
-| 1 | Credential isolation | No-go without a check on the service connection: a branch that edits the pipeline acted as the queue. Go for a change that has not landed, with a check that allows only main. |
-| 2 | CI on the candidate | Go with conditions: a push by the queue's identity started a run. The run that tests a candidate must not name the queue's connection, and such a pipeline was not run. Reading the result was not run either. |
-| 3 | Reading the full protection rule with an identity that cannot change it | Go on the question as asked. The queue's identity read the policy and who can bypass it, by name, and two attempts to change the protection were refused. But under the policy used, another identity could still update main through a pull request, so that setup does not meet clause 1 of INV-2. |
+| 1 | Credential isolation | No-go without a check on the service connection: a branch that edits the pipeline acted as the queue. Go for a change that has not landed, under [conditions](#conditions-on-the-azure-devops-go): at least a check that allows only main, and a permission to use the connection for the queue's pipeline alone. The check by itself should not be read as enough. A run for a pull request was not run. |
+| 2 | CI on the candidate | Go with conditions: a push by the queue's identity started a run. A candidate must be tested without naming the queue's connection, and the check must not be widened to candidate branches. Such a test run was not tried. Reading the result was not run either. |
+| 3 | Reading the full protection rule with an identity that cannot change it | Go on the question as asked, only for the states tried: one policy, and at most one holder of the bypass, set on main itself. The queue's identity read the policy and the holder's name, and two attempts to change the protection were refused. Groups with members, rights and policies inherited from above main, and deny entries were not tried, so the list is not shown to be complete. From the operator: with self-approval allowed in the policy, another identity updated main through a pull request, so that setup does not meet clause 1 of INV-2. Clause 2 was not shown: the queue's push skipped the policy. |
 | 4 to 7 | Concurrency, protection, crash, latency | Not run |
 
 Findings that matter for the design. Numbers 1 to 7 are from GitHub, 8 to 10 from Azure DevOps:
@@ -41,9 +41,9 @@ Findings that matter for the design. Numbers 1 to 7 are from GitHub, 8 to 10 fro
 5. **A job on main can get an app token without a stored key.** It got one by push and by dispatch, and one other branch was refused. What the token may do was not shown. The route needs no stored key. It does not delete the one that exists, and it does not change who controls main.
 6. **With default settings, a concurrency group loses runs.** Of ten runs sent at once to one group, eight were cancelled.
 7. **The app's right to update main came as a bypass of the whole ruleset.** Clause 2 of INV-2 does not allow the queue that.
-8. **On Azure DevOps, the queue's identity could read who can bypass the policy, by name, and could not change it in the two ways tried.** On GitHub the app could only count hidden entries.
+8. **On Azure DevOps, the queue's identity could read who can bypass the policy, by name, and could not change it in the two ways tried.** This was seen for one holder at a time, set on main itself. A group with members, or a right inherited from above main, was not tried. On GitHub the app could only count hidden entries.
 9. **That read caught a wrong setup.** The bypass was meant for the queue, but the list showed it on a group. The holder has to be resolved by name, not inferred from a permission mask.
-10. **Who can bypass is not the same as who can update main.** Under the reviewer policy used on Azure DevOps, the operator completed a pull request into main (from the operator). That route needs no bypass.
+10. **Who can bypass is not the same as who can update main.** From the operator: on Azure DevOps, their own approval was not enough to complete a pull request into main under the reviewer policy as first set. It was enough once the policy allowed people to approve their own changes. That route needs no bypass.
 
 Decisions for the operator. The details are under [open questions](#open-questions-for-the-design), with the same numbers:
 
@@ -53,18 +53,18 @@ Decisions for the operator. The details are under [open questions](#open-questio
    - Give the app Administration write, which lets it change its own rule (clauses 2 and 3).
    - Accept an inference from the number of hidden entries and the app's own answer (clause 3 of INV-2 and clause 1 of INV-5). GitHub does not document the empty entries that are counted. The inference is about clause 1 of INV-2 only: on the ruleset used here, the same answer fails clause 2.
 
-   Each choice needs the clauses in brackets changed. None of them shows that the platform enforces what was read. On Azure DevOps the queue's identity could read who can bypass, so these choices come from GitHub alone.
+   Each choice needs the clauses in brackets changed. None of them shows that the platform enforces what was read. On Azure DevOps the queue's identity could read who can bypass, in the few states tried, so these choices come from GitHub alone.
 2. **Which protection setup binds the app?** Two rulesets on main were not tried. Classic protection alone, as configured here, did not refuse an administrator.
 3. **Who controls a change to the workflow that can act as the app?** Keep such changes out of the queue, or put an approval in front of the key or the token, such as required reviewers on an environment. Documented only: a keyless policy can require an environment too, and in a private repository, required reviewers need GitHub Enterprise.
 4. **What wakes the queue?** A dispatch on main, which got an app token by both routes. A push to main, which got one without a stored key; with the environment, only a non-empty secret was shown. A timer or `pull_request_target`, which were not run; the second is also a risk, and blocked by default in public repositories (documented only).
 5. **A stored key in an environment, or the keyless preview?** Documented only: in a private repository, the environment route needs a paid plan. Keyless needs no stored key, but, also documented only, the feature may change and it needs a private app owned by an organization. It does not delete the key that exists; that is a separate step, see [setup](#setup).
-6. **What is run next on Azure DevOps?** Experiments 4 to 7 are open. So is a setup in which nobody but the queue can update main, by a pull request either.
+6. **What is run next on Azure DevOps?** Experiments 4 to 7 are open. So are a setup in which nobody but the queue can update main, not even by a pull request; a candidate pipeline without the queue's connection, and reading its result as the queue; the kinds of bypass holder that were not tried; and the untested conditions on the go of experiment 1.
 
 ## How to read the claims
 
-- **Observed**: it happened in the spike. The link goes to the run that shows it. A few observations have another source, such as a workstation, the API or a settings page, and say so. For Azure DevOps there is a build number and no link, because the project is private. A reader cannot check those runs, so they are weaker evidence than the GitHub runs.
-- **Documented only**: taken from what GitHub publishes, not tried here. The page is linked where it was recorded.
-- **From the operator**: the operator read it, or did it, on a settings page and reported it. No run shows it. For the setup on Azure DevOps, this includes output that the operator pasted.
+- **Observed**: it happened in the spike. The link goes to the run that shows it. A few observations have another source, such as a workstation, the API or a settings page, and say so. For Azure DevOps there is a build number and no link, because the project is private. A reader cannot check those runs, so they are weaker evidence than the GitHub runs. Two refused pushes there were made outside a pipeline and have no build number either; the experimenter saw the answers.
+- **Documented only**: taken from what GitHub publishes, not tried here. The page is linked where it was recorded. For Azure DevOps it means that a reviewer of this report read it in Microsoft's documentation; the experimenter did not check it, and no page is linked.
+- **From the operator**: the operator read it, or did it, on a settings page and reported it. No run shows it. For Azure DevOps, this includes output that the operator pasted: some from the setup, and the log of build 1796.
 - **Read by a reviewer**: a reviewer of this report read it in GitHub's public API. The experimenter did not check it, and no log of it was saved.
 - **Not run**: nobody tried it. No conclusion is drawn.
 
@@ -528,12 +528,12 @@ This is what the service principal had, which may be more than it needs. Less wa
 
 | Granted | What is known about the need for it |
 |---|---|
-| Member of the scratch project's Contributors group | It was enough for pushing a candidate branch (builds 1800 and 1806), for reading the policies and the permission list of main (builds 1803 and 1806), and for reading the holder's name (builds 1811 and 1813) |
+| Member of the scratch project's Contributors group | It was enough for pushing a candidate branch (builds 1800, 1803 and 1806), for reading the policies and the permission list of main (builds 1803 and 1806), and for reading the holder's name (builds 1811 and 1813) |
 | "Bypass policies when pushing" on main, before build 1813 | With it, a push to main without a pull request was accepted (build 1813). Without it, the same kind of push was refused (build 1811). |
 | Access level "Basic" in the organization | Not tried without it |
 | The Azure role Reader on one empty resource group | From the operator: verifying the service connection failed before the role was assigned and passed after |
 
-The pipeline also needed a person's permission to use the service connection, see the [setup there](#azure-devops-setup).
+From the operator: the pipeline also needed a person's permission to use the service connection, see the [setup there](#azure-devops-setup).
 
 **Not run, so not covered:** reading a CI result, reading a pull request or its label, writing feedback, and landing a change to the pipeline definition as the queue.
 
@@ -549,40 +549,50 @@ These limits belong to the environment. Whether the keyless route works in a pri
 
 ## Azure DevOps
 
-Only experiments 1 to 3, the go/no-go items, were run here. The operator decided that. Experiments 4 to 7 were not run, so nothing is claimed about concurrency, protection as a whole, a crash or latency.
+Only experiments 1 to 3, the go/no-go items, were run here. The experimenter proposed that and the operator agreed. Experiments 4 to 7 were not run, so nothing is claimed about concurrency, protection as a whole, a crash or latency.
 
-**This evidence is weaker for a reader than the GitHub half.** The runs are in a scratch project in the operator's organization, and that project is private. They are cited by build number, from 1796 to 1813, but a reader cannot open them. The record of the spike holds extracts from the logs, not the full logs. Builds 1802, 1804, 1808 to 1810 and 1812 are not described in the record, and nothing here rests on them.
+**This evidence is weaker for a reader than the GitHub half.** The runs are in a scratch project in the operator's organization, and that project is private. They are cited by build number, from 1796 to 1813, but a reader cannot open them. The record of the spike holds extracts from the logs, not the full logs. Of build 1804 it holds only the result. Builds 1802, 1808 to 1810 and 1812 are not described in the record, and nothing here rests on them.
 
-The log of build 1796 was pasted by the operator. From build 1797 on, the experimenter worked in the scratch project through the operator's own account.
+The log of build 1796 was pasted by the operator, so what this report says about that build comes from the operator. From build 1797 on, the experimenter worked in the scratch project through the operator's own account.
 
 ### Azure DevOps setup
 
-From the operator, unless a build is named:
+From the operator, except where a sentence says "observed":
 
 - **Identity.** A service principal, `queue-spike`, from an app registration without a client secret. It is a member of the scratch project's Contributors group and of no other project.
 - **Credential.** A service connection, `queue-identity`, using workload identity federation. The pipeline gets a token through it, and no secret is stored. The subject that the federation trusts identifies the organization and the connection, not a branch or a pipeline. That is the experimenter's reading of its format, not tested. If it is right, a limit to main has to come from a check on the connection.
-- **Use of the connection.** "Grant access permission to all pipelines" is off. Build 1796, the first, asked the operator to permit the pipeline before it ran. Builds 1797 and 1798, on another branch, were observed to start without waiting. So one permission for the pipeline covered its other branch too.
+- **Use of the connection.** "Grant access permission to all pipelines" is off. Reported by the operator, and shown by no log: build 1796, the first, asked them to permit the pipeline before it ran. Observed: builds 1797 and 1798, on another branch, started without waiting. Together these suggest that one permission for the pipeline covers its other branches too.
 
 The configuration changed during the spike:
 
 | Builds | Configuration, from the operator |
 |---|---|
-| 1796 to 1803, from about 03:48 UTC | No check on the connection and no policy on main. Build 1803 read that no policy existed. |
-| 1805 to 1807, about 09:40 UTC | A branch control check on the connection allows only `refs/heads/main`. Main has a minimum-reviewers policy. "Bypass policies when pushing" was meant to be set for the queue. |
-| 1811 | The policy now lets requestors approve their own changes. The operator has completed a pull request that adds probes to the pipeline on main. |
+| 1796 to 1803, from about 03:48 UTC | No check on the connection and no policy on main. Observed in build 1803: there was no policy. |
+| 1805 to 1807, about 09:40 UTC | A branch control check on the connection allows only `refs/heads/main`. Main has a minimum-reviewers policy, with a minimum of one. "Bypass policies when pushing" was meant to be set for the queue. |
+| 1811 | The policy has been changed: it now lets requestors approve their own changes. After that change, the operator completed a pull request that adds probes to the pipeline on main. |
 | 1813 | "Bypass policies when pushing" is no longer set for the group that held it, and is set for `queue-spike`. |
 
-**How the credential was handled.** The token was used only inside the scratch pipeline. The first probe prints whether a token was obtained and the name it acts as, never the token, and the log of build 1796 masks it. Unlike the saved GitHub logs, the logs of these builds were not searched for tokens. They hold identifiers of the organization and a person's sign-in name, which are left out here.
+**How the credential was handled.** The token was used only inside the scratch pipeline. The first probe prints whether a token was obtained and the name it acts as, never the token, and the log of build 1796 masks it. Unlike the saved GitHub logs, the logs of these builds were not searched for tokens. They hold identifiers of the tenant and the subscription and a person's sign-in name, which are left out here.
 
 The record does not say that any of this setup has been removed.
 
+**To remove when the spike ends.** None of these steps was tried.
+
+1. The pipeline on main. As it stands, each manual run on main pushes an empty commit to main and tries to change the policy and the permissions.
+2. The service connection, with its check and its pipeline permission.
+3. The bypass of `queue-spike` on main, its place in the Contributors group and its access to the organization.
+4. The setting in the reviewer policy that lets requestors approve their own changes.
+5. The Azure role assignment, and the empty resource group it is on.
+6. The runs and their logs, because of the identifiers in them.
+7. The app registration. **If it is kept,** delete its federated credential. As read by the experimenter, its subject names the organization and the connection, not a branch, so the credential itself does not limit the trust to main.
+
 ### Azure DevOps experiment 1: credential isolation
 
-**Observed.** Every job of the probe pipeline names the connection. "Acted as the queue" means that the job got a token and that Azure DevOps answered with the name `queue-spike`.
+**Observed,** except build 1796, whose log comes from the operator. Every job of the probe pipeline names the connection. "Acted as the queue" means that the job got a token and that Azure DevOps answered with the name `queue-spike`.
 
 | Build | Started by | Branch | Check on the connection | Result |
 |---|---|---|---|---|
-| 1796 | Manual | main | none | acted as the queue |
+| 1796 | Manual | main | none | acted as the queue, from the operator |
 | 1797 | Push | `attack/edit-pipeline`, pipeline unedited | none | acted as the queue |
 | 1798 | Push | `attack/edit-pipeline`, one line added to the pipeline | none | acted as the queue |
 | 1801 | The queue's push of a candidate | `candidate/queue-1800` | none | acted as the queue |
@@ -599,41 +609,61 @@ Without the check, this is the same finding as the repository-level secret on Gi
 - **A landed change gets the identity.** Build 1811 ran a definition that had landed on main after the check was added, and it acted as the queue. [Question 3](#open-questions-for-the-design) is open here too.
 - That the check allows only main comes from the operator. The builds show one edited branch and one candidate branch refused, once each.
 
-**Not run.** A run for a pull request, a fork, another pipeline that names the connection, a tag, and an account with fewer rights than the operator's. Who can change or remove the check was not tested.
+#### Conditions on the Azure DevOps go
 
-**Verdict.** No-go without a check on the connection. Go for a change that has not landed, with a branch control check that allows only main.
+The go covers a change that has not landed, and it depends on all of these. Only the first was tested, on the two branches above.
+
+- **The check allows only `refs/heads/main`, and is never widened,** not to candidate branches either. Without the check, a candidate's run acted as the queue (build 1801).
+- **Only the queue's pipeline may use the connection.** "Grant access permission to all pipelines" stays off, and a person permits that one pipeline. Documented only: the check is a list of allowed branches, and names no repository. So main of another repository in the project, which may be unprotected, might pass it. If all pipelines were permitted, a new pipeline there could then act as the queue. Not tested.
+- **Who may edit the queue's pipeline is limited.** Documented only: Contributors may, by default. Whether the permission to use the connection remains when the pipeline is pointed at another file or repository was not tested.
+- **Who administers the connection and its check is known and limited.** Inferred: they can remove the check or permit another pipeline, and so act as the queue.
+- **Main itself is protected.** Whoever can update main can act as the queue.
+- **The job that acts as the queue executes no code from a candidate or a change,** and treats the inputs of a manual run as untrusted. Inferred: the check looks at the branch of the run. Tests executed inside the queue's own run on main would pass it, and their code could take the token.
+
+The other [conditions on the GitHub go](#conditions-on-the-go), such as pinned tasks and runners that isolate jobs, were not worked through for Azure DevOps. So the check alone should not be read as enough.
+
+**Not run.** A run for a pull request, a fork, another pipeline that names the connection, the permitted pipeline pointed at another file or repository, main of another repository in the project, a tag, and an account with fewer rights than the operator's. Who can change or remove the check was not tested.
+
+**Verdict.** No-go without a check on the connection. Go for a change that has not landed, under the conditions above: at least a branch control check that allows only main, and a permission to use the connection for the queue's pipeline alone.
 
 ### Azure DevOps experiment 2: CI on the candidate
 
-**Observed.** Two manual runs on main each pushed a candidate branch as the queue and tried to push another as the built-in job identity. The pipeline's trigger covers every branch.
+**Observed.** Three manual runs on main are recorded as pushing a candidate branch as the queue. Two of them are also recorded as trying to push another as the built-in job identity. The pipeline's trigger covers every branch. Builds 1811 and 1813 were manual runs on main too; the record does not say whether they pushed a candidate.
 
 | Build | Push by the queue's identity | Run started by that push | Push by the built-in job identity |
 |---|---|---|---|
 | 1800 | accepted, `candidate/queue-1800` | 1801, created within a second, succeeded | refused, `TF401027` |
+| 1803 | pushed, `candidate/queue-1803` | 1804, succeeded according to the list of runs; its log was not read | not recorded |
 | 1806 | accepted, `candidate/queue-1806` | 1807, refused by the branch check | refused, `TF401027` |
 
 The built-in job identity could read the repository but, with default permissions, could not push at all. So **whether a push by it would start a run was not observed**. On GitHub, such a push was accepted and started nothing.
 
-**The branch check also refuses the candidate's own run.** When its jobs name the queue's connection, the run is refused whole, as build 1807 shows. So the jobs that test a candidate must not name it. A candidate pipeline that does not name the connection was not run.
+**The branch check also refuses the candidate's own run.** When all its jobs name the queue's connection, the run is refused whole, as build 1807 shows. So a candidate needs a separate pipeline that does not name the connection, or at least a separate stage. Documented only: checks apply per stage, so a test job that shares a stage with a job naming the connection is held back too. Neither was run.
+
+**Do not solve this by allowing candidate branches in the check.** Every queued change could then act as the queue, which undoes the go of experiment 1.
 
 **Limits.** The candidate in build 1800 was the same commit as main, on a new branch. No candidate with a commit of its own is recorded, and neither is the commit id that build 1801 reported.
 
 **Not run.** Reading the result of a candidate's run with the queue's identity. Clause 2 of INV-1 needs that.
 
-**Verdict.** Go with two conditions: a candidate's run must be shown to work without the queue's connection, and the queue must be shown to read its result for the exact commit.
+**Verdict.** Go with two conditions: a candidate's run must be shown to work without the queue's connection, with the check still limited to main, and the queue must be shown to read its result for the exact commit.
 
 ### Azure DevOps experiment 3: reading the protection rule
 
 **Observed: what could be read.** The queue's identity, as a plain Contributor, read the branch policies and the permission list of main over REST. Every read got 200. The list gives the effective permissions of each entry, which is an identity or a group, under an identifier. In builds 1811 and 1813 a further read gave the holder's name, and for a group its members.
 
+Build 1803 also read the permission list of the repository as a whole. Whether a right given there, or higher up, also appears in main's list was not tested. So main's list alone is not shown to name every holder.
+
 | Build | Policy on main | Who holds "Bypass policies when pushing", as read | Push to main by the queue, in the same run |
 |---|---|---|---|
 | 1803 | none | nobody | not tried |
 | 1806 | minimum number of reviewers, enabled and blocking | one group, not resolved by name in this run | not tried |
-| 1811 | the same policy; no new read of it is recorded | one group, Build Administrators, with no members | refused, `TF402455`: a pull request is required |
-| 1813 | the same policy; no new read of it is recorded | `queue-spike` alone | accepted: an empty commit, without a pull request |
+| 1811 | that policy, changed to allow self-approval, from the operator; no new read of it is recorded | one group, Build Administrators, with no members | refused, `TF402455`: a pull request is required |
+| 1813 | as in build 1811; no new read of it is recorded | `queue-spike` alone | accepted: an empty commit, without a pull request |
 
 In builds 1811 and 1813 the result of the push was what the read implied. In build 1813 no entry held either of the two permissions to bypass policies on a pull request.
+
+The recorded read of the policy, in build 1806, covers its type, its scope, and that it is enabled and blocking. No read of the self-approval setting is recorded. A run that checks only those four would not notice that change.
 
 **The read caught a wrong setup.** Before build 1806 the operator had reported the bypass as set for the queue. The list showed it on a group, with no entry for the queue. **The holder has to be resolved by name, not inferred from a permission mask.** The experimenter first guessed the group from its mask, and the name read in build 1811 showed that the guess was wrong.
 
@@ -644,21 +674,30 @@ In builds 1811 and 1813 the result of the push was what the read implied. In bui
 
 Deleting a policy that does not exist got 404, which says nothing about permission. Deleting the real policy was not tried.
 
-**Observed: pushes to main by others.** The built-in job identity was refused in both builds, but for lack of any right to push, not by the policy. A push by the operator's account was refused by the policy: "Pushes to this branch are not permitted; you must use a pull request to update this branch." In the list read in build 1806, that account could edit policies but did not hold the bypass. The push was made outside a pipeline, so it has no build number.
+**Observed: pushes to main by others.** The built-in job identity was refused in both builds, but for lack of any right to push, not by the policy. The operator's account was refused by the policy, in two trials with the same answer: "Pushes to this branch are not permitted; you must use a pull request to update this branch."
 
-**The policy does not stop a pull request.** From the operator: before build 1811 they completed one into main, after letting requestors approve their own changes. So "only the queue can bypass" does not mean "only the queue can update main".
+| Trial | Who held the bypass |
+|---|---|
+| Between builds 1806 and 1811 | the group, which had no members when build 1811 read it; not the queue |
+| After build 1813 | `queue-spike` alone, as read in that build; no change is recorded in between |
+
+Both were commits made through the experimenter's connector, not by a pipeline, so they have no build number. In the list read in build 1806, that account could contribute, edit policies and manage permissions, but did not hold the bypass. So with the queue as the only holder, the platform accepted the queue's push and refused one from an account that has the right to contribute. That is one account and one push.
+
+**The policy does not stop a pull request.** From the operator: under the policy as first set, with a minimum of one reviewer, their own approval did not let them complete a pull request into main. They then allowed requestors to approve their own changes and completed it, before build 1811. Inferred, not tried: under the policy as first set, another person's approval would have been enough. So "only the queue can bypass" does not mean "only the queue can update main".
+
+**The list shows who can bypass now, not who can give themselves the bypass.** In the list read in build 1803, four entries could both edit policies and manage permissions (`EditPolicies` and `ManagePermissions`): the operator's account and three groups. Inferred, not tried: whoever may manage permissions on main can give themselves the bypass, push, and remove it again, without touching the policy. Watching the policy alone would not show that.
 
 **Not run.**
 
 - A group with members as the holder, and groups inside groups.
-- Deny entries, and a bypass that is inherited and not set on main itself.
+- Deny entries, and a bypass that is inherited from the repository or higher up and not set on main itself.
 - Policies set for the whole project or organization.
 - Completing a pull request with a bypass.
 - A forced push to main, or a deletion of main, by the queue.
-- A second policy on main, such as a required build, and whether the queue's bypass skips that too.
-- Someone who may edit policies changing the rule between the read and the push. The same gap exists on GitHub, and INV-2 names it under its limits.
+- A second policy on main, such as a required build, and whether the queue's bypass skips that too. Until it is run, assume that it does.
+- Someone who may edit policies or manage permissions changing the rule between the read and the push. The same gap exists on GitHub, and INV-2 names it under its limits.
 
-**Verdict.** Go on the question as asked: an identity that was refused when it tried to change the protection could read the policy and who can bypass it, by name. This was seen with one policy and one holder at a time. It is not a go for the protection itself, which is experiment 5 and was not run.
+**Verdict.** Go on the question as asked, for the states tried: an identity that was refused when it tried to change the protection could read the policy and who can bypass it, by name. This was seen with one policy and at most one holder, set on main itself. The go depends on the cases above that were not run: groups with members and groups inside groups, inherited rights and policies, deny entries, and a bypass used to complete a pull request. Until they have been tried, "one holder, the queue" does not show that there is no second writer. It is not a go for the protection itself, which is experiment 5 and was not run.
 
 ### What the Azure DevOps result means for INV-2
 
@@ -666,14 +705,14 @@ Deleting a policy that does not exist got 404, which says nothing about permissi
 
 | | GitHub, ruleset | Azure DevOps, reviewer policy |
 |---|---|---|
-| Who can bypass, as read by the queue's identity | Hidden. With Administration read, the entries can be counted, not named. | Named, for the one holder in each of builds 1811 and 1813 |
+| Who can bypass, as read by the queue's identity | Hidden. With Administration read, the entries can be counted, not named. | Named, for the one holder in each of builds 1811 and 1813. Groups with members and inherited rights were not tried. |
 | Could that identity change the rule? | Refused, 403 | Refused, 403, in the two ways tried |
-| Direct push to main by another identity | Refused for the two identities tried | Refused for the two identities tried, one of them only for lack of any right to push |
-| Update of main by another identity through a pull request | Not run | Accepted, from the operator |
+| Direct push to main by another identity | Refused for the two identities tried | Refused for the two identities tried. The operator's account was refused by the policy, also when the queue alone held the bypass. The job identity was refused only for lack of any right to push. |
+| Update of main by another identity through a pull request | Not run | Accepted once the policy allowed self-approval, from the operator |
 
-- **Clause 3.** The obstacle met on GitHub, a hidden list, did not appear on Azure DevOps. In the states tried, a run would not have to infer the holder from a count.
-- **Clause 1** did not hold in the setup used, because a person could update main through a pull request. A run that checks only who holds the bypass would miss that. It also has to judge whether the policy lets anyone else in. A policy that keeps everyone but the queue out was not tried.
-- **Clause 2** was not shown. The queue's right to push to main came as a bypass of policies. Whether that gives it more than a fast-forward was not tested.
+- **Clause 3.** The obstacle met on GitHub, a hidden list, did not appear on Azure DevOps. In the states tried, a run would not have to infer the holder from a count. The cases that were not run could still hide a second writer.
+- **Clause 1** did not hold in the setup used, because, from the operator, a person completed a pull request into main once the policy allowed self-approval. A run that checks only who holds the bypass would miss that. It also has to judge whether the policy lets anyone else in, self-approval included, and no read of that setting is recorded. A policy that keeps everyone but the queue out was not tried.
+- **Clause 2** was not shown. The queue's right to push to main came as a bypass of policies, and its push in build 1813 skipped the one policy in place, which was last read as enabled and blocking. So no policy on the server, such as a required build, should be assumed to bind the queue. Whether the right also covers a forced push or a deletion was not tested.
 
 Whether INV-2 changes, and whether it may ask different things of different platforms, is for the operator to decide, see [question 1](#open-questions-for-the-design). This report does not change `invariants.md`.
 
@@ -696,7 +735,7 @@ None of these is decided here, and this report changes no decision in the design
 
    Using both protections together does not obviously help. This is an inference, not a run: refusing an administrator would rest on the ruleset, whose list is hidden, and classic protection did not stop one.
 
-   **On Azure DevOps** the queue's identity could read who can bypass, by name, and could not change it, see [above](#what-the-azure-devops-result-means-for-inv-2). So the four choices come from GitHub alone. INV-2 is one text for every platform: a change made for GitHub would also change what is asked on Azure DevOps, unless the text tells them apart.
+   **On Azure DevOps** the queue's identity could read who can bypass, by name, in the states tried, and could not change it in the two ways tried, see [above](#what-the-azure-devops-result-means-for-inv-2). So the four choices come from GitHub alone. That does not settle clause 3 on Azure DevOps: the cases still open are under question 6. INV-2 is one text for every platform: a change made for GitHub would also change what is asked on Azure DevOps, unless the text tells them apart.
 2. **Which protection setup gives the app the right to fast-forward main and nothing more?**
    - Two rulesets, as described in [experiment 5](#experiment-5-protection). Would the app then read `never` for the ruleset against forced pushes and deletion? Not run. That would be the setting only. For clause 2 of INV-2, a forced push and a deletion by the app also have to be tried. One thing is known: over GraphQL an empty bypass list read as `[]`, unlike a hidden one. So a run might be able to infer "no exceptions" for that second ruleset. That too would be an inference, not a reading: an entry of a kind that gives no empty entry would also read as `[]`. The `[]` was seen on a ruleset for a branch that does not exist, and the app's own answer for it was not read.
    - Classic protection alone, as configured here, did not refuse an administrator, in two pushes. It read forced pushes and deletions as off, but neither that nor a landing by the app was tested under it.
@@ -715,15 +754,18 @@ None of these is decided here, and this report changes no decision in the design
 
    Neither route controls a change that lands on main, and no queue run has used either.
 6. **What is run next on Azure DevOps?** The three go/no-go experiments have been run, see [above](#azure-devops). Still open:
-   - A setup in which nobody but the queue can update main, by a pull request either. The reviewer policy used does not do that.
+   - A setup in which nobody but the queue can update main, not even by a pull request. The reviewer policy used does not do that, with self-approval allowed or, by inference, without.
+   - Reading who can bypass when the holder is a group with members or holds the right through another group, when the right or the policy is inherited from above main, when there are deny entries, and when the bypass is the one for completing a pull request.
    - A candidate pipeline that does not name the queue's connection, and reading its result as the queue.
+   - The untested [conditions](#conditions-on-the-azure-devops-go) on the go of experiment 1, such as main of another repository, and the permitted pipeline pointed elsewhere.
+   - Whether the queue's bypass also skips a required build.
    - Experiments 4 to 7, with a forced push and a deletion of main by the queue among the cases.
 7. **Can two runs that start at once land the same change twice?** Not exercised, see [experiment 4](#experiment-4-concurrency).
 8. **Does a cancelled waiting run matter when a run serves the whole queue?** In the prototype one run carried one change, so a cancelled run was a change that did not land. Runs that read the whole queue were not tried, and neither was `queue: max`.
 9. **Who removes candidate branches, and who may write to them?**
 10. **How many lost races are acceptable once each one costs a CI run?** One change out of ten needed eight attempts here.
 
-To do when the spike ends, on GitHub: delete the app itself. If the app is kept, then before it is installed anywhere else, delete the federation policy that trusts the scratch repository, generate a new key and delete every older one. If the queue will be keyless, destroy the new key's file and delete the environment secret too. The steps are under [setup](#setup). On Azure DevOps: remove the service connection, the service principal's access and its bypass on main, and the app registration. To do before a real app is set up: find the minimum permissions by running the steps that were [not run](#minimum-permissions), and grant no more than that.
+To do when the spike ends, on GitHub: delete the app itself. If the app is kept, then before it is installed anywhere else, delete the federation policy that trusts the scratch repository, generate a new key and delete every older one. If the queue will be keyless, destroy the new key's file and delete the environment secret too. The steps are under [setup](#setup). On Azure DevOps: follow the list under [setup there](#azure-devops-setup), which also says what to do if the app registration is kept. To do before a real app is set up: find the minimum permissions by running the steps that were [not run](#minimum-permissions), and grant no more than that.
 
 ## How to reproduce
 
@@ -781,16 +823,23 @@ git push -q origin "$sha:refs/heads/main"
 The pipeline is in the private scratch project, so it is described here and not linked.
 
 1. Create an app registration without a client secret. Add its service principal to the organization, as a Contributor of one scratch project. From the operator: the user search did not find it, and adding it through the Service Principal Entitlements API, by the object id shown under Enterprise applications, worked.
-2. Create a service connection of the type Azure Resource Manager with workload identity federation. Leave "Grant access permission to all pipelines" off. From the operator: verifying it failed until the service principal had a role in Azure; Reader on one empty resource group was enough.
+2. Create a service connection of the type Azure Resource Manager with workload identity federation. Leave "Grant access permission to all pipelines" off. From the operator: verifying it failed until the service principal had a role in Azure; Reader on one empty resource group was enough. Also from the operator: the first run asks a person to permit the pipeline; permit only this one.
 3. Add a pipeline that runs on every branch. An `AzureCLI@2` task that names the connection asks for a token for Azure DevOps, prints whether it got one, and prints the name that `_apis/connectionData` returns for it. Never print the token.
 4. **Experiment 1:** run it on main, then push a branch that adds a line to the pipeline. Add a branch control check to the connection that allows only `refs/heads/main`, and run both again.
 5. **Experiment 2:** in a manual run on main, push one new branch with the queue's token and one with the built-in job token. Limit this step to manual runs on main, so that a candidate's run does not push again.
-6. **Experiment 3:** add a minimum-reviewers policy to main. With the queue's token, make the requests below and resolve each holder to a name and its members. Then try to disable the policy, to give the queue the permission to edit policies, and to push an empty commit to main. Do this once without the bypass and once with "Bypass policies when pushing" set for the queue alone.
+6. **Experiment 3:** add a minimum-reviewers policy to main. With the queue's token, make the requests below and resolve each holder to a name and its members. Then try to disable the policy, to give the queue the permission to edit policies, and to push an empty commit to main. Do this once without the bypass and once with "Bypass policies when pushing" set for the queue alone. In the second state, also push to main from another account that may contribute. For the pull request route, try to complete one with only your own approval, before and after the policy allows that.
 
 ```text
 GET {project}/_apis/policy/configurations
 GET _apis/securitynamespaces/{id of the Git Repositories namespace}
 GET _apis/accesscontrollists/{same id}?token=repoV2/{project}/{repository}/refs/heads/{main, hex-encoded}&includeExtendedInfo=true
+GET _apis/accesscontrollists/{same id}?token=repoV2/{project}/{repository}&includeExtendedInfo=true
 ```
 
-The second request names the permission bits. `PolicyExempt` is "Bypass policies when pushing". The others that matter here are `PullRequestBypassPolicy`, `PullRequestBypassReviewer`, `EditPolicies`, `ManagePermissions` and `ForcePush`.
+The second request names the permission bits. `PolicyExempt` is "Bypass policies when pushing". The others that matter here are `PullRequestBypassPolicy`, `PullRequestBypassReviewer`, `EditPolicies`, `ManagePermissions` and `ForcePush`. The fourth request reads the list of the repository as a whole.
+
+A further request turns each holder's descriptor into a name and, for a group, its members. This is the read that showed by name which group held the bypass. The record says that it got 200 but does not hold its exact form. The form below is not from the record and was not checked; compare it with the platform's documentation. It may need another host than the requests above, the one of the identity service:
+
+```text
+GET _apis/identities?descriptors={descriptor from the list}&queryMembership=Direct
+```
