@@ -102,6 +102,7 @@ implementer
 Issue: https://github.com/eulerline/eulerline/issues/4
 PR: https://github.com/eulerline/eulerline/pull/21
 Follow-up PR (results after the merge): https://github.com/eulerline/eulerline/pull/22
+Second follow-up PR (entry count and keyless results): https://github.com/eulerline/eulerline/pull/23
 
 #### Satisfies
 - none
