@@ -328,8 +328,11 @@ jobs:
       # that is listed in KEYWORDS. Anything else in a schema is an error and never
       # ignored, so a new keyword has to be added here first. It is stricter than
       # the standard: a schema is always an object, `const` and `enum` hold strings
-      # or null, a `pattern` has the form ^(...)$ and Python's syntax, and a `$ref`
-      # leads to a schema file here or to an entry in `$defs`.
+      # or null, and a `$ref` leads to a schema file here or to an entry in
+      # `$defs`. A `pattern` has the form ^(...)$, with the last parenthesis closing
+      # the first, and uses only what TOKEN lists, which means the same in Python
+      # and in JSON Schema's own dialect: no backslash, no `.` outside a class, no
+      # (?, no lazy or possessive quantifier, no negated class, only ASCII.
       # A schema also has to require the field `schema` and give it the value that
       # its file name says: eulerline/eulerline/<name>/v<n>.
       # Errors it misses: a schema that allows too much, as examples only show what
@@ -402,8 +405,25 @@ jobs:
           def count(v):
               return type(v) is int and v >= 0
 
+          TOKEN = re.compile(
+              r"(?P<open>\()|(?P<close>\))|(?P<either>\|)"
+              r"|(?P<times>[*+?]|\{[0-9]+(,[0-9]*)?\})"
+              r"|(?P<one>[A-Za-z0-9 _:/-]|\[([A-Za-z0-9]-[A-Za-z0-9]|[A-Za-z0-9 _.:/])+-?\])"
+          )
+
           def pattern(v):
               if not isinstance(v, str) or not v.startswith("^(") or not v.endswith(")$"):
+                  return False
+              at, end, depth, last = 1, len(v) - 1, 0, None
+              while at < end:
+                  m = TOKEN.match(v, at, end)
+                  if not m or (m["times"] and last not in ("one", "close")):
+                      return False
+                  at, last = m.end(), m.lastgroup
+                  depth += (last == "open") - (last == "close")
+                  if depth == 0 and at < end:  # the first group ends too early
+                      return False
+              if depth != 0:
                   return False
               try:
                   return bool(re.compile(v))
@@ -421,7 +441,7 @@ jobs:
               "type": lambda v: text(v) and v in TYPES, "const": text,
               "enum": lambda v: bool(v) and isinstance(v, list) and strings([s for s in v if s is not None])
               and v.count(None) < 2,
-              "required": strings, "properties": MAP,
+              "required": strings, "properties": MAP, "maxProperties": count,
               "items": ONE, "contains": ONE, "minItems": count,
               "minLength": count, "pattern": pattern,
           }
@@ -464,6 +484,8 @@ jobs:
                   if n != 1:
                       out.append(f"{at} matches {n} of the forms under oneOf, not 1")
               if isinstance(v, dict):
+                  if len(v) > schema.get("maxProperties", len(v)):
+                      out.append(f"{at} has too many members")
                   for name in schema.get("required", []):
                       if name not in v:
                           out.append(f"{at}/{name} is missing")
