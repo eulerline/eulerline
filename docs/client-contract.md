@@ -135,7 +135,7 @@ A client that takes a string out of a document and prints it in a CI job has to 
 
 ## Commands
 
-Each result below has a kind: positive, negative or indeterminate. The result `stopped` is the indeterminate one in every command. It means that an answer the command needed could not be read, as `INV-5` defines it. That includes an outage, a refused permission and an unknown value.
+Each result below has a kind: positive, negative or indeterminate. The result `stopped` is the indeterminate one in every command. It means that an answer the command needed could not be read, as `INV-5` defines it. That includes an outage, a refused permission and an unknown value. For `enqueue` it also covers a head that moved while the command worked, even if every answer could be read. So a client does not treat `stopped` from `enqueue` as a plain outage and simply try again: the new call admits the head that is present then, see [`enqueue`](#enqueue).
 
 An answer that something is not there is not readable either, if the platform would say the same to a caller who may not see it. So a change request that the platform says does not exist is `stopped`, and so is a label that the caller may not see.
 
@@ -218,7 +218,7 @@ It judges only whether the state could be read. What became of a change is in th
 | `ejected` | There is a record that it was ejected. | Null | The latest such record |
 | `not-queued` | None of these. | Null | Null |
 
-- **`landed` says where the change is, and the outcome record says how it got there.** With `outcome` set to null, main contains the change, and nothing is claimed about CI or about the queue. A client that needs to know that CI passed reads the record and not the state. A client that waits for an outcome stops waiting at `landed`, also when `outcome` is null.
+- **`landed` says where the change is, and the outcome record says how it got there.** With `outcome` set to null, main contains the change, and nothing is claimed about CI or about the queue. A client that needs to know that CI passed reads the record and not the state. A client that waits for an outcome stops waiting at `landed`, also when `outcome` is null. In that case the head that was queued may not be in main, so a client that cares checks in git whether main contains the `data.head` that it got from `enqueue`.
 - `ejected` shows the latest outcome, and it does not say that nothing happened since. A change that was ejected, queued again and then taken out is shown as `ejected`, with the record of that ejection.
 
 `waiting_on` says what a queued change waits for. The set is closed:
@@ -419,9 +419,10 @@ Nothing here says what happens to one. **Proposal:** it waits, as for a missing 
 
 Main contains the head of a change that was merged, but not the head of one that was rebased. This is question 4 in the [design notes](design-notes.md#open-questions). Until it is answered, this contract covers merged changes only. A change that somebody squashed or rebased onto main past the queue is not recognised either, and shows as if main did not contain it.
 
-The same question decides what links a landed change to its candidate. The outcome record of every landed change depends on that link, and so does recognising a change that got a new head after its landing. Whatever is chosen, three things are required of it:
+The same question decides what links a landed change to its candidate. The outcome record of every landed change depends on that link, and so does recognising a change that got a new head after its landing. Whatever is chosen, four things are required of it:
 
 - it is in git or on the platform (`INV-4`);
+- **it names the change itself, and not only a head.** That a change has the same head as one that landed is no link, because an author can move a change onto the landed head of another change;
 - a change that was merged past the queue cannot look as if it had one;
 - **it cannot come from content that the author of a change or a commenter controls**, such as a commit message, a branch name, a title, a description or a comment. Otherwise the author of one change could write a link that names another one. `status` would then show that other change as landed, and a run would take its label off.
 
