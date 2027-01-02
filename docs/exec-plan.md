@@ -132,6 +132,7 @@ implementer
 ### [InDevelopment] STORY-5: Write the client contract and its schemas
 
 Issue: https://github.com/eulerline/eulerline/issues/2
+PR: https://github.com/eulerline/eulerline/pull/31
 
 First of two stories for the issue. The mock implementation is the second, and the issue closes with it.
 
