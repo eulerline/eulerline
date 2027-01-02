@@ -30,15 +30,17 @@ jobs:
       # Inline links, [text](target), in every tracked .md and .markdown file.
       # It fails when it cannot list or read the files, and prints how many links
       # it checked. It also fails when a Markdown file is a symbolic link, or has
-      # a git attribute that can make the checkout differ from the commit
-      # (working-tree-encoding, filter). The steps below rely on that: they do
-      # not run when this one fails.
+      # one of the git attributes working-tree-encoding, filter and ident, set or
+      # with a value: at checkout they can change the text on a line. The steps
+      # below rely on that: they do not run when this one fails. The attributes
+      # text, eol and crlf are allowed, as they change only line endings.
       # Errors it misses: reference-style links, HTML attributes, and a target
       # that is not on one line. Good links it fails: one with a title, angle
       # brackets, a ?query, a %-escape, a `)` or an upper-case scheme, which are
       # all read as part of the file name, and one in a code sample.
       - name: Inline relative links in Markdown files resolve
         run: |
+          export LC_ALL=C
           list=$(mktemp)
           info=$(mktemp)
           error() { # escapes what the runner would read as syntax
@@ -59,12 +61,14 @@ jobs:
             fi
           done < "$info"
           # --cached, as the checkout can re-encode .gitattributes itself.
-          git check-attr --cached -z --stdin working-tree-encoding filter < "$list" > "$info"
+          # git's warnings quote .gitattributes unescaped, so they are not shown.
+          git check-attr --cached -z --stdin working-tree-encoding filter ident \
+            < "$list" > "$info" 2> /dev/null ||
+            { echo "::error::cannot read the git attributes"; exit 1; }
           while IFS= read -r -d '' file && IFS= read -r -d '' attr && IFS= read -r -d '' value; do
-            if [ "$value" != unspecified ]; then
-              error "$file" "a Markdown file must not have the git attribute $attr"
-              fail=1
-            fi
+            case $value in unset | unspecified) continue ;; esac
+            error "$file" "a Markdown file must not have the git attribute $attr"
+            fail=1
           done < "$info"
           [ "$fail" -eq 0 ] || exit 1
           count=0
@@ -99,10 +103,13 @@ jobs:
       # a fenced block in a quote; one to an underlined heading, a heading in a
       # quote or on a list marker's line, or an HTML anchor; one with a %-escape.
       # Both: in a heading, non-ASCII letters are dropped, and images, HTML,
-      # entities, emoji codes and _emphasis_ are not reduced to their text, so the
-      # right anchor fails and a wrong one passes. A fence line counts at any
-      # indentation, and an unclosed block runs to the end of the file even if
-      # its list item ends, so links and headings after it are not seen.
+      # entities, emoji codes and _emphasis_ are not reduced to their text, nor is
+      # a link whose URL has two or more levels of parentheses; a code span is
+      # taken to end at the next backtick, even if it opened with several. There
+      # the right anchor can fail and a wrong one pass. A fence line counts at any
+      # indentation and inside an HTML comment, and an unclosed block runs to the
+      # end of the file even if its list item or comment ends, so links and
+      # headings after it are not seen.
       # A relative target over 1000 bytes is an error, and so is a heading over
       # 1000 bytes in a file that such a link leads to.
       - name: Heading anchors in Markdown links exist
@@ -124,6 +131,7 @@ jobs:
           fence_re='^[[:blank:]]*(([-*+]|[0-9]+[.)])[[:blank:]]+)*(`{3,}|~{3,})(.*)$'
           heading_re='^ {0,3}#{1,6}[[:blank:]]+(.*)$'
           closing_re='^(.*[[:blank:]])?#+[[:blank:]]*$'
+          code_re=$'`+([^`]+)`+'
           link_re='\[([^][]*)\]\(([^()]|\([^()]*\))*\)'
           # anchors holds, for each anchor, the last -<n> given to a repeat of it.
           declare -A loaded anchors
@@ -131,10 +139,11 @@ jobs:
 
           # Copies file $1 to $text without its fenced code blocks.
           unfence() {
-            local line item marker rest open=''
+            local line item marker rest open='' bom=$'\xEF\xBB\xBF'
             { [ -f "$1" ] && cat -- "$1" > "$raw" 2> /dev/null; } ||
               { error "$1" "cannot read the file"; exit 1; }
             while IFS= read -r line || [ -n "$line" ]; do
+              line=${line#"$bom"} bom='' # a byte order mark, on line 1 only
               line=${line%$'\r'}
               if [[ $line =~ $fence_re ]]; then
                 item=${BASH_REMATCH[1]} marker=${BASH_REMATCH[3]} rest=${BASH_REMATCH[4]}
@@ -154,7 +163,7 @@ jobs:
 
           # Records the anchor of every heading in file $1.
           load_anchors() {
-            local file=$1 line title slug base n
+            local file=$1 line title code slug base n
             unfence "$file"
             while IFS= read -r line; do
               [[ $line =~ $heading_re ]] || continue
@@ -165,6 +174,11 @@ jobs:
                 continue
               fi
               if [[ $title =~ $closing_re ]]; then title=${BASH_REMATCH[1]}; fi
+              # Brackets in a code span are no link, and no part of the anchor.
+              while [[ $title =~ $code_re ]]; do
+                code=${BASH_REMATCH[1]}
+                title=${title%%"${BASH_REMATCH[0]}"*}${code//[][()]/}${title#*"${BASH_REMATCH[0]}"}
+              done
               while [[ $title =~ $link_re ]]; do
                 title=${title%%"${BASH_REMATCH[0]}"*}${BASH_REMATCH[1]}${title#*"${BASH_REMATCH[0]}"}
               done
@@ -248,6 +262,7 @@ jobs:
         run: |
           export LC_ALL=C
           list=$(mktemp)
+          raw=$(mktemp)
           lines=$(mktemp)
           error() { # escapes what the runner would read as syntax
             local file=${1//'%'/%25} text=${2//'%'/%25}
@@ -263,7 +278,9 @@ jobs:
           starts='^[[:blank:]]*(#{1,6}|[-*+]|[0-9]+[.)])[[:blank:]]+[*_`]*'
           heading='^ {0,3}#{1,6}[[:blank:]]+(INV-[0-9]+):'
           item='^ {0,3}[-*+][[:blank:]]+\*\*(INV-[0-9]+/[a-z]),'
-          grep -aE "$starts$token" -- "$spec" > "$lines" 2> /dev/null ||
+          # Without a byte order mark, which would hide a definition on line 1.
+          { sed $'1s/^\xEF\xBB\xBF//' "$spec" > "$raw" 2> /dev/null &&
+            grep -aE "$starts$token" -- "$raw" > "$lines"; } ||
             { error "$spec" "cannot read the file, or it defines no id"; exit 1; }
           fail=0
           definitions=0
