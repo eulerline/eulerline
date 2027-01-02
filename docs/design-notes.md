@@ -72,10 +72,11 @@ Decided on 2027-01-02, with the client contract. This was open question 5. A lab
 - Consequence: the human admission step of the earlier controller is not a step of its own here. A team that wants one limits who may set the label, as far as its platform allows it.
 - Cost accepted: whoever may set the label may queue a change, at the head it has then. What lands still needs CI, and a review where the platform requires one.
 
-**The label admits the head it was set on, and a moved head leaves the queue.** Decided on 2027-01-02. If the head moves after the label was set, the change is ejected and has to be labelled again.
+**The label admits the head it was set on, and a moved head leaves the queue.** Decided on 2027-01-02. If the head moves after the label was set, the change is ejected and has to be labelled again. The one exception is a move onto a commit that main already contains: there is nothing left to land, so the change leaves the queue without being ejected.
 
 - Reason: if the label admitted whatever the head became, whoever can push to the change's branch would decide what lands, and not whoever set the label. Somebody could have a harmless commit labelled and then push another one, which would land unseen once CI passed. A draft of this section let the label follow the head and named only the cost above. That understated it. A required review closes the gap only where the platform drops the review on a new push.
 - Cost accepted: every push to a labelled change costs a new label, also a push that only fixes a typing error.
+- Not covered: a push that arrives just before the label is set. The label then admits the new head, also if whoever set it looked at the one before. The client contract says what [`enqueue`](client-contract.md#enqueue) does about it, and what is [still open](client-contract.md#11-which-head-the-client-meant).
 - Not settled: this needs a platform record that puts the label and the last push in order, and it has not been checked that every platform has one. The stored state cannot stand in for it (`INV-3`). See [open point 9](client-contract.md#9-how-the-program-knows-which-head-a-label-was-set-on) of the client contract.
 
 ### The platform decides whether a review is required

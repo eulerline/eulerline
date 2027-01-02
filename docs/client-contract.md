@@ -19,7 +19,7 @@ A client puts a label on a change request. The queue sees the label, builds a ca
 
 The first three act as whoever calls them. Only `run` lands or ejects a change.
 
-`enqueue` and `dequeue`, as described here, conflict with clause 3 of `INV-2` as it is written today. That holds until a proposed change to the clause is decided, see [open point 3](#3-what-enqueue-and-dequeue-confirm-before-they-write).
+`enqueue` and `dequeue`, as described here, conflict with clause 3 of `INV-2` as it is written today. The proposed change to that clause does not cover these two commands as it is worded now, so accepting it would not end the conflict, see [open point 3](#3-what-enqueue-and-dequeue-confirm-before-they-write).
 
 ```sh
 eulerline enqueue --change 42 --metadata '{"request":"a1b2"}'
@@ -40,18 +40,21 @@ The label's name is [configuration](#configuration).
 
 ### The label admits one head
 
-**The label admits the head it was set on, and no other.** If the head moves afterwards, the next run that sees it ejects the change, with the reason `head-moved`. Any move counts, also one back to an earlier commit. What was tested for the old head does not land (`INV-3`).
+**The label admits the head it was set on, and no other.** If the head moves afterwards, the next run that sees it ejects the change, with the reason `head-moved`. Any move counts, also one back to an earlier commit, with the one exception below. What was tested for the old head does not land (`INV-3`). For a move before the candidate is built, this rule rests on this contract alone, see [open point 12](#12-no-invariant-covers-a-head-that-moved-before-the-candidate-was-built).
 
+- **The exception is a move onto a commit that main already contains**, before the admitted head has landed. Main then [contains the change](#when-main-contains-a-change), so there is nothing to land and nothing to eject (`INV-5`, clause 4). The run that sees it removes the label and gives no record, and `status` shows `landed` with `outcome` set to null. The admitted head did not land, and nothing claims that it did.
 - To queue the change at its new head, somebody has to label it again: with `enqueue`, or by removing the label and setting it. Until a run has ejected the change, `status` still shows it as `queued`.
 - Whether the head has moved since the label was set is read from the platform's own record, like the label itself. If that cannot be read, the change does not land (`INV-5`). Which record that is on each platform is [open point 9](#9-how-the-program-knows-which-head-a-label-was-set-on).
-- A label set by hand admits the head that the platform has at that moment. That can be newer than the commit the person looked at.
+- A label admits the head that the platform has at the moment it is set, by hand or by `enqueue`. That can be newer than the commit that somebody looked at. What `enqueue` does about it is described [there](#enqueue).
 
 ### When main contains a change
 
 Main **contains** a change when one of these holds:
 
 - the head that the platform reports for the change now is reachable from main;
-- git or the platform shows that the queue landed the change at an earlier head.
+- git or the platform links the change to a candidate that the queue landed with an earlier head of it, and that earlier head is reachable from main. A link that names a head that main does not hold shows nothing.
+
+If the first does not hold and the link cannot be read, it is not known whether main contains the change. `status` then shows it as `unknown`, and the other commands answer `stopped`.
 
 The second one matters where a change request stays open after its landing and somebody pushes to it. The push does not undo the landing: the change is not queued, whatever label it has, and `enqueue` refuses it as `already-landed`. The new commits need a change request of their own.
 
@@ -128,6 +131,8 @@ Which command returns which code:
 
 A client that takes a string out of a document and prints it in a CI job has to do the same itself.
 
+**A tool that reformats a document undoes the escapes.** One that reads JSON and writes it again, such as `jq`, turns `\u0023` back into `#`. So a job prints a document to its log only as the command wrote it, and never a reformatted one.
+
 ## Commands
 
 Each result below has a kind: positive, negative or indeterminate. The result `stopped` is the indeterminate one in every command. It means that an answer the command needed could not be read, as `INV-5` defines it. That includes an outage, a refused permission and an unknown value.
@@ -142,13 +147,17 @@ Flags: `--change` (required), `--metadata`, `--remote`.
 
 It first reads the change and main. If the change can be queued, it hands over the metadata and then sets the label, in that order. If the label is there already, but the head has moved since it was set, `enqueue` removes the label and sets it again, which admits the present head.
 
-It answers `queued` only after the platform has shown three things: the metadata as it was passed, the label on the change, and that the label was set on the head in `data.head`. If the head moves while the command works, it answers `stopped` and does not admit the new head by itself. A client that looked at one particular commit compares `data.head` with it after `queued`, and calls `dequeue` if they differ.
+It answers `queued` only after the platform has shown three things: the metadata as it was passed, the label on the change, and that the label was set on the head in `data.head`. A client that looked at one particular commit compares `data.head` with it after `queued`, and calls `dequeue` if they differ.
+
+**If the head moves while the command works**, the label may have been set on the new head, and then it admits that head. So if `enqueue` finds, after setting the label, that the head is not the one it read before, it removes the label again and answers `stopped`. If it cannot confirm that the label is gone, `reason` says that the label may still be set.
+
+**After `stopped`, the change may be queued at a head that nobody looked at.** The command may have ended before it could look at the head again, or before it could remove the label. A client does not leave it there. It calls `dequeue`, or it calls `enqueue` again and compares `data.head` with the commit it looked at.
 
 | Result | Kind | Exit code | When |
 |---|---|---|---|
 | `queued` | Positive | 0 | The change is queued at `data.head`. This is also the answer if it was queued at that head before. |
 | `refused` | Negative | 3 | The change cannot be queued. Nothing was written. |
-| `stopped` | Indeterminate | 65 | It is not known whether the change is queued at its present head. The metadata may have been written, and the label set or removed. |
+| `stopped` | Indeterminate | 65 | It is not known whether the change is queued at its present head, or the head moved while the command worked. The metadata may have been written, and the label set or removed. |
 
 `data.refusal` says why a change was refused. The set is closed:
 
@@ -158,7 +167,9 @@ It answers `queued` only after the platform has shown three things: the metadata
 | `already-landed` | Main already [contains the change](#when-main-contains-a-change), whether or not the queue landed it. |
 | `wrong-target` | The change request does not target main. |
 
-A missing review, a failed CI run or a conflict is no reason to refuse. Calling `enqueue` again is safe, and it is what a client does after `stopped`.
+A missing review, a failed CI run or a conflict is no reason to refuse.
+
+Calling `enqueue` again never queues a change twice. But **each call admits the head that is present at that moment**, also one that was pushed since the last call. So a client that repeats a call compares `data.head` every time, and not only the first.
 
 The latest call that wrote the metadata decides it, whatever that call answered, and a call without `--metadata` empties it. So after `stopped`, the metadata may be that of this call or that of an earlier one. Calling again settles it: `queued` means that the metadata of that call is in place.
 
@@ -201,13 +212,13 @@ It judges only whether the state could be read. What became of a change is in th
 
 | State | Meaning | `waiting_on` | `outcome` |
 |---|---|---|---|
-| `unknown` | Something that this entry needs, its state or what it waits for, could not be read. Only in a `stopped` document. | Null | Null |
-| `landed` | Main [contains it](#when-main-contains-a-change). | Null | The [outcome record](#outcome-records), or null if the queue cannot show that it landed the change |
+| `unknown` | Something that this entry needs could not be read: its state, what it waits for, or what links it to its candidate. Only in a `stopped` document. | Null | Null |
+| `landed` | Main [contains it](#when-main-contains-a-change). | Null | The [outcome record](#outcome-records), or null if the answers were read and show no link to a candidate |
 | `queued` | The label is on it. | Set | Null |
 | `ejected` | There is a record that it was ejected. | Null | The latest such record |
 | `not-queued` | None of these. | Null | Null |
 
-- **`landed` says where the change is, and the outcome record says how it got there.** With `outcome` set to null, main contains the change, and nothing is claimed about CI or about the queue. A client that needs to know that CI passed reads the record and not the state.
+- **`landed` says where the change is, and the outcome record says how it got there.** With `outcome` set to null, main contains the change, and nothing is claimed about CI or about the queue. A client that needs to know that CI passed reads the record and not the state. A client that waits for an outcome stops waiting at `landed`, also when `outcome` is null.
 - `ejected` shows the latest outcome, and it does not say that nothing happened since. A change that was ejected, queued again and then taken out is shown as `ejected`, with the record of that ejection.
 
 `waiting_on` says what a queued change waits for. The set is closed:
@@ -247,7 +258,7 @@ It judges the changes that this step decided.
 - every queued change waits for a required review;
 - another run holds the turn, or landed first (`INV-5`);
 - it put a change back to wait;
-- it found the label on a change that main already contains and that the queue cannot show it landed. The run removes the label. It decided nothing about that change, so there is no record.
+- it found the label on a change that main already contains, and the answers it read show no link to a candidate. The run removes the label. It decided nothing about that change, so there is no record. If the link cannot be read, the run stops and leaves the label.
 
 "Requeued" is not an outcome. A change that is put back to wait has no outcome yet, and `status` shows it as `queued`.
 
@@ -259,7 +270,9 @@ Output: [`run.v1.schema.json`](schemas/run.v1.schema.json). Examples: [landed](s
 
 A change has one of two outcomes: **landed** (positive) or **ejected** (negative). The record of it is a document of its own, with the same envelope as the others. It appears inside the output of `run` and `status`, and it can be passed on alone.
 
-**A landed record is a claim that the queue landed the change**, and with it that CI passed the candidate. It is given only if git or the platform links the change to its candidate (`INV-4`) and every field in `data` can be read from there. The stored state alone is not enough. Where that cannot be shown there is no record, and no field is ever filled with a guess: `status` shows `landed` with `outcome` set to null. What the link is on each platform belongs to [open point 7](#7-how-a-landed-change-is-recognised).
+**A landed record is a claim that the queue landed the change**, and with it that CI passed the candidate. It is given only if git or the platform links the change to its candidate (`INV-4`), the head that the link names is reachable from main, and every field in `data` can be read from there. The stored state alone is not enough, and no field is ever filled with a guess.
+
+Without a record, two cases are kept apart. If the answers were read and show no link, `status` shows `landed` with `outcome` set to null. If the link, or a commit that belongs in `data`, cannot be read, `status` shows `unknown` and answers `stopped`, and never `landed` with a null outcome. A run stops. What the link is on each platform belongs to [open point 7](#7-how-a-landed-change-is-recognised).
 
 | Field | Landed | Ejected |
 |---|---|---|
@@ -276,12 +289,12 @@ All commits are full hashes. `reason` in the envelope is a sentence for people, 
 |---|---|---|---|
 | `closed` | The change request was closed on the platform without having landed. | May be null | May be null |
 | `wrong-target` | The change request does not target main. | May be null | May be null |
-| `head-moved` | The head of the change moved after the label was set. A candidate built from the admitted head is not in the record, because the record names the new head. | Null | Null |
+| `head-moved` | The head of the change moved after the label was set, and main does not contain the change. A candidate built from the admitted head is not in the record, because the record names the new head. | Null | Null |
 | `conflict` | No candidate could be built, because the change conflicts with main. | Set | Null |
 | `invalid-config` | The candidate holds a [configuration file](#configuration) that the program would refuse. | Set | Set |
 | `ci-failed` | CI finished for the candidate, and the platform reports a result that the program recognises and that is not a pass. | Set | Set |
 
-An outage, a CI result that is missing or cannot be read, or a platform that cannot show whether the head moved, is none of these, so in v1 it ejects nothing (`INV-5`).
+An outage, a CI result that is missing or cannot be read, or a platform that cannot show whether the head moved, is none of these, so in v1 it ejects nothing (`INV-5`). A change to the queue's own workflow, or to anything that workflow runs, is ejected with a reason that this table does not have yet, see [open point 10](#10-a-change-to-the-queues-own-workflow).
 
 More than one run may print the same record, or none, if a run ended before it could print. A client that must not miss an outcome reads `status` and does not rely on having seen the output of a run. Two copies of a record can differ in `version` and in the sentence in `reason`.
 
@@ -292,10 +305,10 @@ Output: [`outcome.v1.schema.json`](schemas/outcome.v1.schema.json). Examples: [l
 A client can pass a JSON object at `enqueue`, to recognise the change later. It comes back in the answer of `enqueue` and in the outcome record.
 
 - **The queue never looks inside it and never acts on it** (`INV-3`). It checks the form and the size below, and nothing else.
-- **The form.** One JSON object in valid UTF-8. No object in it has the same name twice, no string has half of a surrogate pair, and it is at most 32 levels deep, with the object itself as the first level. Without these checks, one change's metadata could make a whole document unreadable for some JSON readers, and hide the outcomes of the other changes in it.
+- **The form.** One JSON object in valid UTF-8. No object in it has the same name twice, no string has half of a surrogate pair, every number is finite when it is read as a 64-bit float (so `1e999` is not allowed), and it is at most 32 levels deep, with the object itself as the first level. Without these checks, one change's metadata could make a whole document unreadable for some JSON readers, and hide the outcomes of the other changes in it.
 - **The limit is 4096 bytes**, counted in UTF-8 on the value as it was passed. It is never cut short.
 - A value that breaks the form or the limit is a usage error at `enqueue`.
-- **The same checks are made when the value is read back**, because somebody else may have changed it in between. There the size is counted without white space between the parts and with only the escapes that JSON requires, which is never more than what was passed. A value that fails is not printed. What happens then is part of the open point below.
+- **The same checks, the one on numbers included, are made when the value is read back**, because somebody else may have changed it in between. There the size is counted without white space between the parts and with only the escapes that JSON requires, which is never more than what was passed. A value that fails is not printed. What happens then is part of the open point below.
 - **Unchanged** means the same JSON value: the same members, the same strings, and numbers of exactly the same value, never rounded. White space, the order of members and the escapes in strings may differ, and [`#` is always escaped](#what-is-safe-to-print-into-a-ci-log).
 - A change that was queued by setting the label by hand has the metadata `{}`. Whether that can hold after an earlier `enqueue` of the same change is part of the open point below.
 - It is not secret, and it is no proof of anything. Whoever can read the change request may be able to read it, and others may be able to change it. A client puts no credential and no personal data in it.
@@ -333,7 +346,7 @@ The files are JSON Schema, draft 2020-12. Each schema has examples in `docs/sche
 
 **The sets are closed.** This holds for the kinds, results, states, refusals, eject reasons and values of `waiting_on`. Adding a value means a new schema version, because a reader that checks a document against v1 would refuse it.
 
-**v1 is not frozen yet.** The two rules above hold from the moment it is. Open points 4, 5, 6 and 10 may each add a value to a closed set, so they have to be settled before that.
+**v1 is not frozen yet.** The two rules above hold from the moment it is. Open points 4, 5, 6, 10 and 11 may each add a value to a closed set, so they have to be settled before that.
 
 **What a reader does with a value it does not know.** It treats the answer as indeterminate. It never takes the value for the one that looks closest, and never for a landing. The same holds for a `schema` that it does not know. There is one exception: an `eject_reason` that it does not know, in a record whose `result` is `ejected`, still means that the change did not land. Only the reason is unknown.
 
@@ -344,9 +357,9 @@ The files are JSON Schema, draft 2020-12. Each schema has examples in `docs/sche
 - a label admits a change, it is read from the platform on every run, and a comment is not a trigger;
 - the label admits the head it was set on, and a change whose head moves leaves the queue;
 - Eulerline has no review policy of its own, and a change whose required review is missing waits;
-- the queue refuses a change to its own workflow. What a client sees then is [open point 10](#10-a-change-to-the-queues-own-workflow).
+- the queue refuses a change to its own workflow or to anything that workflow runs, and ejects it with a reason of its own ([issue 30](https://github.com/eulerline/eulerline/issues/30)). Which value v1 gives that reason is [open point 10](#10-a-change-to-the-queues-own-workflow).
 
-**Given by the conventions** in eulerline/design: the kinds, the exit codes, the envelope, the form of the flags, and that configuration comes from the protected base branch. The **invariants** hold as they are written, and open point 3 names the one conflict with them.
+**Given by the conventions** in eulerline/design: the kinds, the exit codes, the envelope, the form of the flags, and that configuration comes from the protected base branch. The **invariants** hold as they are written. Open point 3 names the one conflict with them, and open point 12 a rule of this contract that they do not cover.
 
 **Everything else is this contract's own choice.** It can be changed by a pull request to this file, without reopening a decision. These are the choices that a client is most likely to notice:
 
@@ -356,7 +369,7 @@ The files are JSON Schema, draft 2020-12. Each schema has examples in `docs/sche
 - the flag `--remote`, and the form of an id in `--change`;
 - the refusals, eject reasons, states and values of `waiting_on`. That a change leaves the queue when its head moves is decided, and the name `head-moved` is not;
 - that a run ejects a change that would put an invalid configuration on main;
-- that `landed` without an outcome record is how `status` shows a change that the queue cannot show it landed. The other way was a state of its own. It was not taken, because `already-landed` and `INV-5` also use the word for whatever main contains, and because a null record already claims nothing about CI;
+- that `landed` without an outcome record is how `status` shows a change that main contains and that has no link to a candidate, also after its head was moved onto a commit of main. The other way was a state of its own. It was not taken, because `already-landed` and `INV-5` also use the word for whatever main contains, and because a null record already claims nothing about CI;
 - that a push to a change after its landing does not make it a new change;
 - that a change waiting for a review does not hold up the changes behind it;
 - that `run` exits 75 on an empty queue.
@@ -386,7 +399,9 @@ That a change landed can be read back from git. Why a change was ejected cannot.
 
 Each run has to confirm the rule on main before its first write (`INV-2`, clause 3), and the invariants define a run as one execution of the program. `enqueue` and `dequeue` are executions of the program, and they write: only the label and the metadata, with the caller's own rights. The caller may not be allowed to read the rule. In that case this contract has them write, and the clause forbids it.
 
-**So both commands, and what the [overview](#overview) says they need, conflict with the clause as it is written.** This contract does not change the invariant. The proposal to change the clause is [issue 27](https://github.com/eulerline/eulerline/issues/27). If it is rejected, both commands have to confirm the rule first and answer `stopped` if they cannot, and their callers need the right to read it. Setting the label by hand is not affected.
+**So both commands, and what the [overview](#overview) says they need, conflict with the clause as it is written.** This contract does not change the invariant. There is a proposal to change the clause, [issue 27](https://github.com/eulerline/eulerline/issues/27), but **as it is written it does not cover these two commands**. It changes how each run confirms the rule, still before the run's first write, and by the definition above both commands are runs. So the conflict stays if the proposal is accepted as it is, and also if it is rejected.
+
+What ends it is one of two things. Either the clause or the definition of a run is changed to say what holds for these two commands, in issue 27 or apart from it. Or both commands confirm the rule first and answer `stopped` if they cannot, and their callers need the right to read it. Setting the label by hand is not affected.
 
 ### 4. A change that blocks the queue
 
@@ -404,7 +419,11 @@ Nothing here says what happens to one. **Proposal:** it waits, as for a missing 
 
 Main contains the head of a change that was merged, but not the head of one that was rebased. This is question 4 in the [design notes](design-notes.md#open-questions). Until it is answered, this contract covers merged changes only. A change that somebody squashed or rebased onto main past the queue is not recognised either, and shows as if main did not contain it.
 
-The same question decides what links a landed change to its candidate. The outcome record of every landed change depends on that link, and so does recognising a change that got a new head after its landing. It has to be in git or on the platform (`INV-4`), and a change that was merged past the queue must not be able to look as if it had one.
+The same question decides what links a landed change to its candidate. The outcome record of every landed change depends on that link, and so does recognising a change that got a new head after its landing. Whatever is chosen, three things are required of it:
+
+- it is in git or on the platform (`INV-4`);
+- a change that was merged past the queue cannot look as if it had one;
+- **it cannot come from content that the author of a change or a commenter controls**, such as a commit message, a branch name, a title, a description or a comment. Otherwise the author of one change could write a link that names another one. `status` would then show that other change as landed, and a run would take its label off.
 
 ### 8. What is left to the adapter contract
 
@@ -424,4 +443,24 @@ Nothing else can stand in for the record. Stored state and client metadata canno
 
 ### 10. A change to the queue's own workflow
 
-It is decided that the queue refuses a change that edits the queue's own workflow ([issue 30](https://github.com/eulerline/eulerline/issues/30)). v1 has no value for that yet, neither among the refusals of `enqueue` nor among the eject reasons, so nothing here says what a client sees. It must be settled before v1 is frozen.
+It is decided that the queue refuses a change to its own workflow or to anything that workflow runs, and that such a change is ejected with a reason of its own ([issue 30](https://github.com/eulerline/eulerline/issues/30)). Two things are open:
+
+- **the value.** v1 has no eject reason for it yet, so no record can show such an ejection. It must be settled before v1 is frozen;
+- **how the program determines what that workflow runs**, such as scripts and actions in other files.
+
+### 11. Which head the client meant
+
+`enqueue` admits the head that it finds, and the client compares afterwards. Between the two, a head that nobody looked at can be queued, and a run can land it if CI has passed. `status` does not show which head a label admitted, so there is no way to look without writing.
+
+**Proposal**, for both gaps and not part of v1 as described here:
+
+- a flag on `enqueue` with the head that the client expects. If the change has another head, `enqueue` does not leave it queued. If that answer gets a refusal of its own, it is a new value in a closed set;
+- the admitted head in each queued entry of `status`, as a new field.
+
+Until then, a client follows the rules [after `stopped` and after a repeated call](#enqueue).
+
+### 12. No invariant covers a head that moved before the candidate was built
+
+Somebody labels a change at one head, another head is pushed, and only then does a run build a candidate, from the new head. CI passes, and the candidate lands. That breaks [the rule here](#the-label-admits-one-head), but no invariant and no counter-example. `INV-3`, clause 4, asks that the change is still queued at the head that the candidate was built from, and "queued" there means only that the platform shows the label and main does not contain the change. `INV-3/d` covers a head that moves while CI runs.
+
+**Proposal:** amend the invariants, with a counter-example for this case, before tests are written from them. This contract does not change them.

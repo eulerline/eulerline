@@ -65,7 +65,7 @@
           "enum": ["turn", "ci", "required-review", null]
         },
         "outcome": {
-          "description": "The outcome record of a change that landed or was ejected. Null in every other state, and for a change that main contains but that the queue cannot show it landed: then nothing is claimed about CI.",
+          "description": "The outcome record of a change that landed or was ejected. Null in every other state, and for a change that main contains when the answers were read and show no link to a candidate: then nothing is claimed about CI. If the link could not be read, the state is unknown.",
           "oneOf": [{ "$ref": "outcome.v1.schema.json" }, { "type": "null" }]
         }
       },
