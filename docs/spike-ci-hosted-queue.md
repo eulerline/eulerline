@@ -26,10 +26,10 @@ No setup tried let a run read the whole rule and also held against the administr
 Findings that matter for the design:
 
 1. **A readable setting is not proof that the platform enforces it.** Classic protection told the app that administrators are bound and that only the app may push. About a minute after one such read and about nine minutes after another, with the ruleset switched off, an administrator pushed to main. The platform accepted both pushes.
-2. **The ruleset's bypass list was hidden from the app, and the answer does not say so clearly.** REST leaves the field out. GraphQL reports no error and returns one empty entry per real entry, for lists of none, one and two. A run must treat a missing field and an empty entry as "could not be read", never as "nobody". The count can be used to stop, not to go on.
+2. **The ruleset's bypass list was hidden from the app, and the answer does not say so clearly.** REST leaves the field out. GraphQL reports no error and returns one empty entry per real entry, for lists of none, one and two. A run must treat a missing field and an empty entry as "could not be read", never as "nobody". As the invariants stand, the count can be used to stop, not to go on.
 3. **A repository-level key reached every branch that was tried.** An environment limited to main refused the two other branches that were tried by push, one of them also by dispatch, and three `pull_request` runs.
 4. **The definition on main gets the key, or, without a stored key, the app's token.** So a change to that workflow is dangerous once it lands, and the queue is what lands changes.
-5. **A job on main can get an app token without a stored key.** It got one by push and by dispatch, and one other branch was refused. What the token may do was not shown. The route removes the stored key that can be stolen. It does not change who controls main.
+5. **A job on main can get an app token without a stored key.** It got one by push and by dispatch, and one other branch was refused. What the token may do was not shown. The route needs no stored key. It does not delete the one that exists, and it does not change who controls main.
 6. **With default settings, a concurrency group loses runs.** Of ten runs sent at once to one group, eight were cancelled.
 7. **The app's right to update main came as a bypass of the whole ruleset.** Clause 2 of INV-2 does not allow the queue that.
 
@@ -39,13 +39,13 @@ Decisions for the operator. The details are under [open questions](#open-questio
    - Amend INV-2 to what a ruleset lets a run confirm (clause 1 or 3).
    - Let another identity read the list (clause 3).
    - Give the app Administration write, which lets it change its own rule (clauses 2 and 3).
-   - Accept an inference from the number of hidden entries and the app's own answer (clause 3 of INV-2 and clause 1 of INV-5).
+   - Accept an inference from the number of hidden entries and the app's own answer (clause 3 of INV-2 and clause 1 of INV-5). GitHub does not document the empty entries that are counted. The inference is about clause 1 of INV-2 only: on the ruleset used here, the same answer fails clause 2.
 
    Each choice needs the clauses in brackets changed. None of them shows that the platform enforces what was read.
 2. **Which protection setup binds the app?** Two rulesets on main were not tried. Classic protection alone, as configured here, did not refuse an administrator.
 3. **Who controls a change to the workflow that can act as the app?** Keep such changes out of the queue, or put an approval in front of the key or the token, such as required reviewers on an environment. Documented only: a keyless policy can require an environment too, and in a private repository, required reviewers need GitHub Enterprise.
 4. **What wakes the queue?** A dispatch on main, which got an app token by both routes. A push to main, which got one without a stored key; with the environment, only a non-empty secret was shown. A timer or `pull_request_target`, which were not run; the second is also a risk.
-5. **A stored key in an environment, or the keyless preview?** Keyless leaves no key to steal, but the feature may change. Documented only: it needs a private app owned by an organization. The stored key must then be deleted as well.
+5. **A stored key in an environment, or the keyless preview?** Documented only: in a private repository, the environment route needs a paid plan. Keyless needs no stored key, but, also documented only, the feature may change and it needs a private app owned by an organization. It does not delete the key that exists; that is a separate step, see [setup](#setup).
 6. **Is Azure DevOps run next, and with what access?**
 
 ## How to read the claims
@@ -78,7 +78,7 @@ The configuration changed during the spike. Times are UTC. A row without a date 
 
 - **State now**, from the record of the spike and not shown by a run: both protections are active on main, and the app is the only entry in the ruleset's bypass list. Main is at `5cbf3df`. It holds an empty commit from the trial, `8b84cdc`, and `keyless-probe.yml`. The app still has Administration read and the federation policy. The repository variable `QUEUE_APP_CLIENT_ID`, the branch `attack/keyless` and scratch pull request 3 from it are still there.
 - **The policy's fields were not read by the experimenter.** The operator was asked for: the scratch repository, the file `keyless-probe.yml`, the branch main, and the events push and dispatch.
-- The ruleset was switched off three more times, for one push each: at about 21:01 and 21:50, and at 00:19 on 2027-01-02. See [experiment 5](#experiment-5-protection).
+- The ruleset was switched off four times in all, for one push each: at about 21:01, 21:50 and 22:35, and at 00:19 on 2027-01-02. See [experiment 5](#experiment-5-protection).
 - The only entry in the ruleset's bypass list was the app, with mode `always`, except in two short periods on 2027-01-02. From 00:10:46 the maintain role stood beside it. When that ended was not recorded to the minute; according to the record, a re-run at 00:13:17 showed one entry again. From 00:26:08 to 00:26:58 the maintain role stood alone. What the list held comes from the request files and the record; no run prints it.
 - The environment's only deployment rule was the exact branch name `main`. Its setting that lets administrators bypass the rules was left at the default, which is on. Both were read through the API, so there is no run to link.
 - **Where the app is installed**, read by the operator on the app's installation page and not shown by a run: "Only select repositories", with one selected, `eulerline/scratch-queue`. The page adds that the installation also includes public repositories, read-only.
@@ -89,11 +89,12 @@ Not every log was saved, and those that were not saved were not searched. Among 
 
 - the push-triggered probes at 21:50 and 22:35
 - attempt 2 of run 53221055265
+- runs [53199071187](https://github.com/eulerline/scratch-queue/actions/runs/53199071187) and [53199080057](https://github.com/eulerline/scratch-queue/actions/runs/53199080057), whose logs were saved as empty files although one job in each ran
 - the runs of `probe-secret` and `probe-env` that the pushes and the pull request at 00:19 on 2027-01-02 started
 
 **What should be left: one key and one trust policy.** The app can be used through either. The record knows of two keys, one of them deleted.
 
-- **The first** was the repository-level secret, which runs on other branches could get. That copy is gone, as checked through the API. After the `read-protection` runs the operator reported that the key itself is deleted in the app's settings; when it was deleted is not recorded.
+- **The first** was the repository-level secret, which runs on other branches could get. That copy is gone, as checked through the API. On 2027-01-01, after the `read-protection` runs of that day, the operator reported that the key itself is deleted in the app's settings; when it was deleted is not recorded.
 - **The second** was generated by the operator and is now the environment secret. No other key is known, but the app's key list was not recorded.
 - **The policy** is a second way to act as the app. It is meant to let `keyless-probe.yml` on main of the scratch repository do so without a key. Deleting or replacing keys and secrets does not remove it.
 
@@ -101,7 +102,7 @@ Not every log was saved, and those that were not saved were not searched. Among 
 
 1. Delete the policy that trusts the scratch repository. Documented only: a run that matches a policy can ask for a token with all the permissions of the installation ([creating a policy](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/creating-a-workload-federation-policy-for-a-github-app)). So whoever can write to main of the scratch repository could otherwise act as the queue in the other repository.
 2. If the queue will use a stored key: generate a new key, delete every older key in the app's key list, and store the new key only where the queue will use it, outside the scratch repository. Documented only: an app's last key cannot be deleted until a new one has been generated.
-3. If the queue will be keyless: delete the environment secret and every other copy of the key, including any file that was downloaded when it was generated. Documented only: GitHub keeps only the public half of a key, so a last key with no copy left cannot be used ([workload federation](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps)).
+3. If the queue will be keyless: generate a new key, delete every older key in the app's key list, and destroy the new key's file without storing it anywhere. Delete the environment secret too. Documented only: an app's last key cannot be deleted, but GitHub keeps only its public half, so a last key with no copy left cannot be used ([workload federation](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps)).
 
 Deleting or replacing a secret does not revoke a key. Documented only: an app can have several private keys at once, and they do not expire; each must be deleted in the app's settings ([managing private keys](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)).
 
@@ -116,7 +117,7 @@ The environment secret also had an earlier value, which was not a usable private
 - `probe-secret` reads the repository-level secret `QUEUE_APP_PRIVATE_KEY`. It ran on main, on other branches, on candidate branches and for pull requests.
 - `probe-env` reads the environment secret `QUEUE_APP_KEY_ENV`. Eight of its runs are used here: two on main, two on a branch that edits it, one on a branch that does not, and three for pull requests. It was not run on a candidate branch.
 
-Later, `read-protection` used the environment secret to obtain an app token. Last, `keyless-probe` tried to obtain one with no stored key at all, see [below](#without-a-stored-key).
+Later, `read-protection` used the environment secret to obtain an app token, and `keyless-probe` tried to obtain one with no stored key at all, see [below](#without-a-stored-key).
 
 **Observed with the repository-level secret.** Every run listed here got the key. That this secret held a working key is shown by other runs, which obtained an app token with it early and late in the same period: [53184390535](https://github.com/eulerline/scratch-queue/actions/runs/53184390535) and [53199369753](https://github.com/eulerline/scratch-queue/actions/runs/53199369753).
 
@@ -162,7 +163,7 @@ The same key had given a run on main a token about nine minutes earlier (5322105
 
 ### Without a stored key
 
-GitHub can also let a workflow run act as an app without a private key. The app gets a workload federation policy, which says which runs to trust. The run shows who it is with a short-lived token from GitHub, an OIDC token. Documented only: the feature is a public preview and may change ([using it in a workflow](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps), [creating a policy](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/creating-a-workload-federation-policy-for-a-github-app)). Everything in this section that is marked "documented only" comes from these two pages.
+GitHub can also let a workflow run act as an app without a private key. The app gets a workload federation policy, which says which runs to trust. The run shows who it is with a short-lived token from GitHub, an OIDC token. Documented only: the feature is a public preview and may change ([using it in a workflow](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps), [creating a policy](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/creating-a-workload-federation-policy-for-a-github-app)). What this section marks "documented only" comes from these two pages, unless another source is linked beside it.
 
 The operator created the policy. Its fields were not read by the experimenter, see [setup](#setup). The probe has no secret and no environment. On `attack/keyless` the same file has one comment line added.
 
@@ -192,13 +193,13 @@ The refused runs look green, because the probe continues after the error. The re
 
 | | Key in an environment | No stored key |
 |---|---|---|
-| What can leak | A private key. Documented only: it does not expire and works until it is deleted in the app's settings. | No stored key. The OIDC token was valid for five minutes, by the claims printed in the refused runs. |
-| The app's token | Revoked at the end of the job, in the saved logs | The same |
+| What can leak | A private key. Documented only: it does not expire and works until it is deleted in the app's settings ([managing private keys](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)). | The route needs no stored key; one that still exists can leak as before. The OIDC token expired five minutes after it was issued, by the claims printed in the refused runs. |
+| The app's token | Revoked at the end of the job, in the saved logs. That covers only the token the action made. Documented only: an installation token expires after one hour ([installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)), so one that other code in the job obtains can outlive the job. | The same |
 | What is trusted | Any job on main that names the environment | Documented only: one workflow file, in one repository, on one branch, per policy, with up to 10 policies per app. Only the branch was tested. |
-| Limit on events | None: the rule names a branch. Documented only: events that run on main pass it. | Documented only: yes, if the policy lists them |
-| A landed change | Gets the key | Gets the token, if it changes the trusted file or code that file runs |
+| Limit on events | None: the rule names a branch. Documented only: events that run on main pass it, see the sources under [conditions](#conditions-on-the-go). | Documented only: yes, if the policy lists them |
+| A landed change | Gets the key | Gets the token if it changes the trusted file, as observed for the push that added it. Documented only: also if it changes code that file runs, and not if it changes another workflow. |
 | Who can loosen it | Administrators of the repository; not tested | Documented only: an organization owner or a manager of the app, in the app's settings |
-| What it needs | Documented only: in a private repository, a paid plan | Documented only: a private app that is owned by an organization. See [paid plan](#paid-plan). |
+| What it needs | Documented only: in a private repository, a paid plan. See [paid plan](#paid-plan). | Documented only: a private app that is owned by an organization. See [paid plan](#paid-plan). |
 
 **Whoever manages the app can become the queue on either route**, by generating a key or by adding a policy. This follows from the documentation and was not run as an attack. Nothing in the repository shows it, and a run that reads only the protection rule does not see it. So that person belongs on the list of who may write to main.
 
@@ -211,9 +212,9 @@ The go covers a change that has not landed. It depends on all of these, for both
 - **A landed change gets the key, or the token.** Main's definition got a working key in all four dispatched runs that used it, and the environment does not ask how that definition got there. The keyless probe got its token on main in the same way. So the queue must not land a change to a workflow that can act as the app, or to anything that workflow executes, without a control outside the queue. That control is not designed and not tested. The app's missing Workflows permission is not that control, see [question 3](#open-questions-for-the-design).
 - **Dispatch inputs are untrusted.** Documented only: any account with write access can dispatch main's workflow with inputs of its choice. The environment rule names a branch, not a person or an input, and a dispatch on main did get a working key ([53208488282](https://github.com/eulerline/scratch-queue/actions/runs/53208488282), sent by an administrator). An input may name a change. Whether that change is queued and has passed is something the run must read itself, as [INV-3](invariants.md#inv-3-the-queue-holds-no-trust) requires. The prototype did not check that.
 - **The job that acts as the app executes no code from a candidate or a change,** and uses no cache or artifact from another run. Otherwise that code could take the key or the app's token.
-- **What the job calls is pinned by commit,** and the app's token is narrowed to the permissions the job needs. The prototype pinned both actions it uses, and `read-protection.yml` and `keyless-probe.yml` pinned their one. None of them narrowed the token, so it carried everything the installation has for this repository (for the keyless token, documented only). In the last two that includes write access they do not need; do not copy that. Documented only: the action can ask for fewer permissions, but a policy cannot require it, so a changed workflow can ask for all of them. The limit that holds is the app's own permission list. The prototype also left the checkout credentials persisted, so later steps in the job could use the token.
+- **What the job calls is pinned by commit,** and the app's token is narrowed to the permissions the job needs. The prototype pinned both actions it uses, and `read-protection.yml` and `keyless-probe.yml` pinned their one. None of them narrowed the token. Documented only, for the stored-key and the keyless tokens alike: a token that is not narrowed has all the permissions of the installation ([installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)). No run prints them. In the last two that would include write access they do not need; do not copy that. Documented only: the action can ask for fewer permissions, but a policy cannot require it, so a changed workflow can ask for all of them. The limit that holds is the app's own permission list. The prototype also left the checkout credentials persisted, so later steps in the job could use the token.
 - **Keyless route: only the job that needs it may ask for the OIDC token.** `id-token: write` lets every step of a job ask for one. Give it to that one job, put no other job in the trusted file, and let both the file and the policy list only the events the queue uses. Do not copy `keyless-probe.yml`: it gives `id-token: write` to the whole workflow and also runs on `pull_request`.
-- **Keyless route: no stored key is left.** Otherwise the environment route stays open beside it.
+- **Keyless route: no copy of a private key is left,** in the environment or anywhere else. Otherwise that key still works beside the policy. The steps are under [setup](#setup).
 - **The job that acts as the app runs on a GitHub-hosted runner,** as every run here did. Documented only: a self-hosted runner does not isolate jobs, even with an environment ([environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)), so code left by another job could take the key. Not run.
 - **Environment route: the environment keeps an exact rule for `main`.** Turning administrator bypass off is advisable. Documented only: a wildcard would widen the rule, and the alternative setting "protected branches only" lets every branch in if the repository has no branch protection rules.
 - **Main itself is protected.** Whoever can update main can also obtain the key or the token, see [experiment 5](#experiment-5-protection).
@@ -283,7 +284,7 @@ An administrator also pushed to main under classic protection alone, twice.
 | Read the ruleset's `bypassActors` over GraphQL | not asked | no error; one `null` per entry (one and two entries tried), `[]` for an empty list | query refused |
 | Read `branchProtectionRules` over GraphQL, in the same query | not asked | no error, same settings as over REST | query refused |
 
-**The ruleset.** The app can read that the rule is active, which rules it holds, and whether the app itself can bypass it. It could not read who else can, with or without Administration read. REST left the field out and did not say so. GraphQL reported no error and returned an empty entry (`null`) in place of each real one. A run must treat a null entry, like a missing field, as "could not be read", never as "nobody". An empty list is returned as `[]` and a hidden entry as `null`, so a client that drops empty entries turns "hidden" into "nobody".
+**The ruleset.** The app can read that the rule is active, which rules it holds, and whether the app itself can bypass it. It could not read who else can, with or without Administration read. REST left the field out and did not say so. GraphQL reported no error and returned an empty entry (`null`) in place of each real one. A run must treat a null entry, like a missing field, as "could not be read", never as "nobody". In the lists tried, an empty list was returned as `[]` and a hidden entry as `null`, so a client that drops empty entries turns "hidden" into "nobody".
 
 The list does exist: when an administrator created the ruleset from a workstation, the response contained `bypass_actors`. There is no run to link.
 
@@ -299,7 +300,7 @@ It happened a second time, at 00:19 on 2027-01-02. The ruleset was off again, an
 
 Limits of the two trials:
 
-- They were two fast-forward pushes of one commit each, by one account with the admin role. For the first, the record adds that it came from a workstation, with a fine-grained token. That the same account made the second was read by a reviewer, in the public activity list.
+- They were two fast-forward pushes of one commit each, by one account with the admin role. For the first, the record adds that it came from a workstation, with a fine-grained token. The pages of the two runs they started, [53210309103](https://github.com/eulerline/scratch-queue/actions/runs/53210309103) and [53222003323](https://github.com/eulerline/scratch-queue/actions/runs/53222003323), name the same account.
 - Classic protection held only the push restriction, the setting that binds administrators, and the bans on forced pushes and deletion. It required no pull request and no status check.
 - The setting was not read at the moment of either push. That the ruleset was off comes from the record of the spike, not from the linked runs.
 
@@ -341,6 +342,7 @@ The first column comes from the request files and the record; no run prints the 
 - Rulesets set at organization level were not tried.
 - The count and the app's own answer come from two requests, and an administrator can change the rule between them.
 - It shows the setting, not that the platform enforces it.
+- It concerns clause 1 of INV-2 only. On the single ruleset used here, `always` also covers the rules against forced pushes and deletion. So the answer that supports clause 1 is the one that fails clause 2 (INV-2/e).
 - Whether the GraphQL field needs Administration read is not established.
 
 **The count can be used to stop, not to go on.** Any other number than the expected one is a reason to stop. The expected number confirms nothing under the invariants as written: clause 1 of INV-5 treats an incomplete answer as unreadable. To rely on the count, clause 3 of INV-2 and clause 1 of INV-5 would have to change. That is the fourth choice in [question 1](#open-questions-for-the-design).
@@ -527,7 +529,7 @@ None of these is decided here, and this report changes no decision in the design
    - Amend INV-2 to what a ruleset lets a run confirm: that the rule is active, which rules it holds, and the app's own bypass. Who else may bypass it is then outside what a run can promise.
    - Another identity, with the right to read the list, checks it outside the queue's run. Not run. The queue would then rely on an answer it did not read itself. Documented only: an identity that can read a ruleset's bypass list over REST can also change that ruleset.
    - The app gets Administration write and reads the list itself. Not run. The queue could then change its own rule.
-   - The run accepts "one hidden entry, and I can bypass" as enough. The reads were run, see [counting the hidden entries](#counting-the-hidden-entries). It is an inference about who the one entry is, and it rests on behaviour that GitHub does not document, on lists of none, one and two entries, and on one app.
+   - The run accepts "one hidden entry, and I can bypass" as enough. The reads were run, see [counting the hidden entries](#counting-the-hidden-entries). It is an inference about who the one entry is, and it rests on behaviour that GitHub does not document, on lists of none, one and two entries, and on one app. It does not cover clause 2, see question 2.
 
    Each choice needs INV-2 changed. The first changes clause 1, to promise less, or clause 3, to confirm less. The second changes clause 3, because the run no longer confirms by its own read. The third changes clause 2, because Administration write is more than ordinary write access, and clause 3. The fourth changes clause 3, to accept an inference, and also clause 1 of INV-5, which makes an incomplete answer unreadable: a hidden entry would have to become an answer that a run recognises and counts. For the second, third and fourth, clause 3 must also say how it is shown that the rule holds, because neither a list nor a count shows it.
 
@@ -537,7 +539,7 @@ None of these is decided here, and this report changes no decision in the design
 
    Using both protections together does not obviously help. This is an inference, not a run: refusing an administrator would rest on the ruleset, whose list is hidden, and classic protection did not stop one.
 2. **Which protection setup gives the app the right to fast-forward main and nothing more?**
-   - Two rulesets, as described in [experiment 5](#experiment-5-protection). Would the app then read `never` for the ruleset against forced pushes and deletion? Not run. That would be the setting only. For clause 2 of INV-2, a forced push and a deletion by the app also have to be tried. One thing is known: over GraphQL an empty bypass list read as `[]`, unlike a hidden one. So a run might be able to read "no exceptions" for that second ruleset. That was seen on a ruleset for a branch that does not exist, and the app's own answer for it was not read.
+   - Two rulesets, as described in [experiment 5](#experiment-5-protection). Would the app then read `never` for the ruleset against forced pushes and deletion? Not run. That would be the setting only. For clause 2 of INV-2, a forced push and a deletion by the app also have to be tried. One thing is known: over GraphQL an empty bypass list read as `[]`, unlike a hidden one. So a run might be able to infer "no exceptions" for that second ruleset. That too would be an inference, not a reading: an entry of a kind that gives no empty entry would also read as `[]`. The `[]` was seen on a ruleset for a branch that does not exist, and the app's own answer for it was not read.
    - Classic protection alone, as configured here, did not refuse an administrator, in two pushes. It read forced pushes and deletions as off, but neither that nor a landing by the app was tested under it.
 3. **Who controls a change to the workflow that can act as the app, or to anything it executes?** A change to the test that judges it raises the same question. The keyless route may make the question smaller, not remove it. Documented only: a policy trusts one workflow file, so a change to another workflow on main would not get the token.
    - The queue refuses such changes. They then need another way to main, which clause 1 of INV-2 does not allow today.
@@ -547,10 +549,10 @@ None of these is decided here, and this report changes no decision in the design
    - A dispatch on main. It got a working key from the environment, and a token without a stored key. Its inputs are untrusted.
    - A push to main. Without a stored key, it did get an app token ([53222003323](https://github.com/eulerline/scratch-queue/actions/runs/53222003323)). With the environment, the job was let through, but only a non-empty secret was shown, not a working key.
    - A timer. Not run, and its delay was not measured.
-   - A label on a change request. Both routes refused the `pull_request` runs that were tried, so that event cannot wake a run that acts as the app. Through `pull_request_target` a label may be able to, documented only and not run. That is an option and a risk: the run could get the key or the token while an outsider controls the title, the branch name and the content of the change.
+   - A label on a change request. Both routes refused the `pull_request` runs that were tried, all for open change requests. Inferred from the documentation: on an open change request that event cannot wake a run that acts as the app, because its ref is not main. Documented only: once a change request is merged and closed, the ref is the branch it was merged into ([events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)), so a rule that names only main would let that run through. Not run. Through `pull_request_target` a label may be able to, documented only and not run. That is an option and a risk: the run could get the key or the token while an outsider controls the title, the branch name and the content of the change.
 5. **A stored key in an environment, or the keyless preview?** See the [comparison](#without-a-stored-key).
    - A stored key in an environment limited to main. It can leak and then works from anywhere, and any job on main that names the environment gets it. Documented only: in a private repository it needs a paid plan.
-   - Keyless. No stored key can leak. Documented only: it is a public preview, and it needs a private app owned by an organization. The environment secret and every copy of the key then have to be deleted, and the policy has to be removed when it is no longer used.
+   - Keyless. It needs no stored key, but it does not delete the one that exists: the old keys and the environment secret have to be deleted as described under [setup](#setup). Documented only: it is a public preview, and it needs a private app owned by an organization. The policy has to be removed when it is no longer used.
 
    Neither route controls a change that lands on main, and no queue run has used either.
 6. **Is Azure DevOps run next, and with what access?** Until then there is no verdict for it.
@@ -559,7 +561,7 @@ None of these is decided here, and this report changes no decision in the design
 9. **Who removes candidate branches, and who may write to them?**
 10. **How many lost races are acceptable once each one costs a CI run?** One change out of ten needed eight attempts here.
 
-To do when the spike ends: delete the app itself. If the app is kept, then before it is installed anywhere else, delete the federation policy that trusts the scratch repository, and replace or remove the keys. The steps are under [setup](#setup). To do before a real app is set up: find the minimum permissions by running the steps that were [not run](#minimum-permissions), and grant no more than that.
+To do when the spike ends: delete the app itself. If the app is kept, then before it is installed anywhere else, delete the federation policy that trusts the scratch repository, generate a new key and delete every older one. If the queue will be keyless, destroy the new key's file and delete the environment secret too. The steps are under [setup](#setup). To do before a real app is set up: find the minimum permissions by running the steps that were [not run](#minimum-permissions), and grant no more than that.
 
 ## How to reproduce
 
@@ -574,7 +576,7 @@ The [setup](#setup) table gives the order of the configuration changes. The part
 | Environment | `queue`, deployment branches limited to the exact name `main`, administrator bypass on |
 | Repository variables | `QUEUE_APP_ID`, the app's id. For the keyless probe, `QUEUE_APP_CLIENT_ID`, the app's client ID, which is not a secret. |
 | Workload federation policy | On the app, created by the operator in the app's settings. Asked for: the scratch repository, `.github/workflows/keyless-probe.yml`, branch main, events push and dispatch. The fields were not read by the experimenter. |
-| Repository-level secret | `QUEUE_APP_PRIVATE_KEY`, the app's first key. **The secret was deleted before the `read-protection` runs.** The operator reported the key itself as deleted only after them; when it was deleted is not recorded. |
+| Repository-level secret | `QUEUE_APP_PRIVATE_KEY`, the app's first key. **The secret was deleted before the `read-protection` runs.** The operator reported the key itself as deleted on 2027-01-01, after that day's `read-protection` runs; when it was deleted is not recorded. |
 | Environment secret | `QUEUE_APP_KEY_ENV` in `queue`. At first a value that was not a usable key; from 22:14 the app's second key. |
 | Default workflow permissions | read |
 
