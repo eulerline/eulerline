@@ -64,7 +64,7 @@ Decisions for the operator. The details are under [open questions](#open-questio
 
 - **Observed**: it happened in the spike. The link goes to the run that shows it. A few observations have another source, such as a workstation, the API or a settings page, and say so. For Azure DevOps there is a build number and no link, because the project is private. A reader cannot check those runs, so they are weaker evidence than the GitHub runs. Two refused pushes there were made outside a pipeline and have no build number either; the experimenter saw the answers.
 - **Documented only**: taken from what GitHub publishes, not tried here. The page is linked where it was recorded. For Azure DevOps it means that a reviewer of this report read it in Microsoft's documentation; the experimenter did not check it, and no page is linked.
-- **From the operator**: the operator read it, or did it, on a settings page and reported it. No run shows it. For Azure DevOps, this includes output that the operator pasted: some from the setup, and the log of build 1796.
+- **From the operator**: the operator read it, or did it, on a settings page and reported it. The claim rests on that report, not on a run. For Azure DevOps, this includes output that the operator pasted: some from the setup, and the log of build 1796.
 - **Read by a reviewer**: a reviewer of this report read it in GitHub's public API. The experimenter did not check it, and no log of it was saved.
 - **Not run**: nobody tried it. No conclusion is drawn.
 
@@ -561,7 +561,7 @@ From the operator, except where a sentence says "observed":
 
 - **Identity.** A service principal, `queue-spike`, from an app registration without a client secret. It is a member of the scratch project's Contributors group and of no other project.
 - **Credential.** A service connection, `queue-identity`, using workload identity federation. The pipeline gets a token through it, and no secret is stored. The subject that the federation trusts identifies the organization and the connection, not a branch or a pipeline. That is the experimenter's reading of its format, not tested. If it is right, a limit to main has to come from a check on the connection.
-- **Use of the connection.** "Grant access permission to all pipelines" is off. Reported by the operator, and shown by no log: build 1796, the first, asked them to permit the pipeline before it ran. Observed: builds 1797 and 1798, on another branch, started without waiting. Together these suggest that one permission for the pipeline covers its other branches too.
+- **Use of the connection.** "Grant access permission to all pipelines" is off. Reported by the operator, not seen by the experimenter: build 1796, the first, asked them to permit the pipeline before it ran. Observed: builds 1797 and 1798, on another branch, started without waiting. Together these suggest that one permission for the pipeline covers its other branches too.
 
 The configuration changed during the spike:
 
@@ -588,7 +588,7 @@ The record does not say that any of this setup has been removed.
 
 ### Azure DevOps experiment 1: credential isolation
 
-**Observed,** except build 1796, whose log comes from the operator, and the column "Check on the connection". That column is the configuration as the operator reported it; the logs show a check only where it refused a run, in builds 1805 and 1807. Every job of the probe pipeline names the connection. "Acted as the queue" means that the job got a token and that Azure DevOps answered with the name `queue-spike`.
+**Observed,** except build 1796, whose log comes from the operator, and the column "Check on the connection". That column is the configuration as the operator reported it; the record of the spike shows the check itself only where it refused a run, in builds 1805 and 1807, and does not say whether anyone looked for a passed check in the other runs. Every job of the probe pipeline names the connection. "Acted as the queue" means that the job got a token and that Azure DevOps answered with the name `queue-spike`.
 
 | Build | Started by | Branch | Check on the connection | Result |
 |---|---|---|---|---|
@@ -607,7 +607,7 @@ Without the check, this is the same finding as the repository-level secret on Gi
 **Limits.**
 
 - **A landed change gets the identity.** Build 1811 ran a definition that had landed on main after the check was added, and it acted as the queue. [Question 3](#open-questions-for-the-design) is open here too.
-- That the check allows only main comes from the operator. The builds show one edited branch and one candidate branch refused, once each.
+- That the check allows only main comes from the operator. The builds in the table show one edited branch and one candidate branch refused, once each.
 
 #### Conditions on the Azure DevOps go
 
