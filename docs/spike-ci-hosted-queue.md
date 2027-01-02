@@ -588,7 +588,7 @@ The record does not say that any of this setup has been removed.
 
 ### Azure DevOps experiment 1: credential isolation
 
-**Observed,** except build 1796, whose log comes from the operator. Every job of the probe pipeline names the connection. "Acted as the queue" means that the job got a token and that Azure DevOps answered with the name `queue-spike`.
+**Observed,** except build 1796, whose log comes from the operator, and the column "Check on the connection". That column is the configuration as the operator reported it; the logs show a check only where it refused a run, in builds 1805 and 1807. Every job of the probe pipeline names the connection. "Acted as the queue" means that the job got a token and that Azure DevOps answered with the name `queue-spike`.
 
 | Build | Started by | Branch | Check on the connection | Result |
 |---|---|---|---|---|
@@ -617,7 +617,7 @@ The go covers a change that has not landed, and it depends on all of these. The 
 - **Only the queue's pipeline may use the connection.** "Grant access permission to all pipelines" stays off, and a person permits that one pipeline. Documented only: the check is a list of allowed branches, and names no repository. So main of another repository in the project, which may be unprotected, might pass it. If all pipelines were permitted, a new pipeline there could then act as the queue. Not tested.
 - **Who may edit the queue's pipeline is limited.** Documented only: Contributors may, by default. Whether the permission to use the connection remains when the pipeline is pointed at another file or repository was not tested.
 - **Who administers the connection and its check is known and limited.** Inferred: they can remove the check or permit another pipeline, and so act as the queue.
-- **Main itself is protected.** Whoever can update main can act as the queue. From the operator: the setup used for builds 1811 and 1813 did not meet this, because the policy allowed self-approval. One person approved and completed their own pull request, which changed the pipeline on main, see [experiment 3](#azure-devops-experiment-3-reading-the-protection-rule). Observed: build 1811 then ran that pipeline as the queue, with the check in place.
+- **Main itself is protected.** Whoever can update main can act as the queue. From the operator: the setup used for builds 1811 and 1813 did not meet this, because the policy allowed self-approval. One person approved and completed their own pull request, which changed the pipeline on main, see [experiment 3](#azure-devops-experiment-3-reading-the-protection-rule). Observed: build 1811 then ran that pipeline as the queue. From the operator: this was after the check had been added.
 - **The job that acts as the queue executes no code from a candidate or a change,** and treats the inputs of a manual run as untrusted. Inferred: the check looks at the branch of the run. Tests executed inside the queue's own run on main would pass it, and their code could take the token.
 
 The other [conditions on the GitHub go](#conditions-on-the-go), such as pinned tasks and runners that isolate jobs, were not worked through for Azure DevOps. So the check alone should not be read as enough.
