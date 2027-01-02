@@ -611,13 +611,13 @@ Without the check, this is the same finding as the repository-level secret on Gi
 
 #### Conditions on the Azure DevOps go
 
-The go covers a change that has not landed, and it depends on all of these. Only the first was tested, on the two branches above.
+The go covers a change that has not landed, and it depends on all of these. The first was tested, on the two branches above. From the operator: the condition that main itself is protected was not met in the setup used for builds 1811 and 1813. The others were not tested.
 
 - **The check allows only `refs/heads/main`, and is never widened,** not to candidate branches either. Without the check, a candidate's run acted as the queue (build 1801).
 - **Only the queue's pipeline may use the connection.** "Grant access permission to all pipelines" stays off, and a person permits that one pipeline. Documented only: the check is a list of allowed branches, and names no repository. So main of another repository in the project, which may be unprotected, might pass it. If all pipelines were permitted, a new pipeline there could then act as the queue. Not tested.
 - **Who may edit the queue's pipeline is limited.** Documented only: Contributors may, by default. Whether the permission to use the connection remains when the pipeline is pointed at another file or repository was not tested.
 - **Who administers the connection and its check is known and limited.** Inferred: they can remove the check or permit another pipeline, and so act as the queue.
-- **Main itself is protected.** Whoever can update main can act as the queue.
+- **Main itself is protected.** Whoever can update main can act as the queue. From the operator: the setup used for builds 1811 and 1813 did not meet this, because the policy allowed self-approval. One person approved and completed their own pull request, which changed the pipeline on main, see [experiment 3](#azure-devops-experiment-3-reading-the-protection-rule). Observed: build 1811 then ran that pipeline as the queue, with the check in place.
 - **The job that acts as the queue executes no code from a candidate or a change,** and treats the inputs of a manual run as untrusted. Inferred: the check looks at the branch of the run. Tests executed inside the queue's own run on main would pass it, and their code could take the token.
 
 The other [conditions on the GitHub go](#conditions-on-the-go), such as pinned tasks and runners that isolate jobs, were not worked through for Azure DevOps. So the check alone should not be read as enough.
@@ -685,7 +685,7 @@ Both were commits made through the experimenter's connector, not by a pipeline, 
 
 **The policy does not stop a pull request.** From the operator: under the policy as first set, with a minimum of one reviewer, their own approval did not let them complete a pull request into main. They then allowed requestors to approve their own changes and completed it, before build 1811. Inferred, not tried: under the policy as first set, another person's approval would have been enough. So "only the queue can bypass" does not mean "only the queue can update main".
 
-**The list shows who can bypass now, not who can give themselves the bypass.** In the list read in build 1803, four entries could both edit policies and manage permissions (`EditPolicies` and `ManagePermissions`): the operator's account and three groups. Inferred, not tried: whoever may manage permissions on main can give themselves the bypass, push, and remove it again, without touching the policy. Watching the policy alone would not show that.
+**Reading who holds the bypass does not show who can give it to themselves.** For that, the same list also has to be read for who can manage permissions. In the list read in build 1803, four entries could both edit policies and manage permissions (`EditPolicies` and `ManagePermissions`): the operator's account and three groups. Inferred, not tried: whoever may manage permissions on main can give themselves the bypass, push, and remove it again, without touching the policy. Watching the policy alone would not show that.
 
 **Not run.**
 
@@ -829,17 +829,21 @@ The pipeline is in the private scratch project, so it is described here and not 
 5. **Experiment 2:** in a manual run on main, push one new branch with the queue's token and one with the built-in job token. Limit this step to manual runs on main, so that a candidate's run does not push again.
 6. **Experiment 3:** add a minimum-reviewers policy to main. With the queue's token, make the requests below and resolve each holder to a name and its members. Then try to disable the policy, to give the queue the permission to edit policies, and to push an empty commit to main. Do this once without the bypass and once with "Bypass policies when pushing" set for the queue alone. In the second state, also push to main from another account that may contribute. For the pull request route, try to complete one with only your own approval, before and after the policy allows that.
 
+These requests ran on the host `dev.azure.com`, under the organization's path and with `api-version=7.1`. `{project}` and `{repository}` stand for their ids:
+
 ```text
 GET {project}/_apis/policy/configurations
 GET _apis/securitynamespaces/{id of the Git Repositories namespace}
-GET _apis/accesscontrollists/{same id}?token=repoV2/{project}/{repository}/refs/heads/{main, hex-encoded}&includeExtendedInfo=true
+GET _apis/accesscontrollists/{same id}?token=repoV2/{project}/{repository}/refs/heads/6d00610069006e00&includeExtendedInfo=true
 GET _apis/accesscontrollists/{same id}?token=repoV2/{project}/{repository}&includeExtendedInfo=true
 ```
 
-The second request names the permission bits. `PolicyExempt` is "Bypass policies when pushing". The others that matter here are `PullRequestBypassPolicy`, `PullRequestBypassReviewer`, `EditPolicies`, `ManagePermissions` and `ForcePush`. The fourth request reads the list of the repository as a whole.
+The second request names the permission bits. `PolicyExempt` is "Bypass policies when pushing". The others that matter here are `PullRequestBypassPolicy`, `PullRequestBypassReviewer`, `EditPolicies`, `ManagePermissions` and `ForcePush`. In the third, `6d00610069006e00` is `main` in hex, with two bytes for each character. The fourth request reads the list of the repository as a whole.
 
-A further request turns each holder's descriptor into a name and, for a group, its members. This is the read that showed by name which group held the bypass. The record says that it got 200 but does not hold its exact form. The form below is not from the record and was not checked; compare it with the platform's documentation. It may need another host than the requests above, the one of the identity service:
+A further request turns each holder's descriptor into a name and, for a group, its members. This is the read that showed by name which group held the bypass. This form ran in builds 1811 and 1813 and got 200, also with `api-version=7.1`. It goes to another host than the requests above:
 
 ```text
-GET _apis/identities?descriptors={descriptor from the list}&queryMembership=Direct
+GET https://vssps.dev.azure.com/{organization}/_apis/identities?descriptors={descriptor from the list, URL-encoded}&queryMembership=Direct
 ```
+
+The name is in `providerDisplayName`, or else in `customDisplayName`; `isContainer` and `members` are the other fields used. The pipeline repeats the request for each member, to a depth of 3, so a member nested deeper would not be resolved. That part was not exercised: the holder was a group without members in build 1811 and the service principal itself in build 1813.
