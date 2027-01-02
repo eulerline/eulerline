@@ -129,7 +129,7 @@ implementer
 
 ---
 
-### [InDevelopment] STORY-5: Write the client contract and its schemas
+### [Deployed] STORY-5: Write the client contract and its schemas
 
 Issue: https://github.com/eulerline/eulerline/issues/2
 PR: https://github.com/eulerline/eulerline/pull/31
@@ -156,6 +156,70 @@ none
 
 #### Dependencies
 none
+
+#### Routing
+implementer
+
+---
+
+### [New] STORY-6: Build the mock of the client contract in Go
+
+Issue: https://github.com/eulerline/eulerline/issues/2
+
+Second of two stories for the issue. The issue closes with it.
+
+#### Satisfies
+- none
+
+#### Approach
+Build a mock of the client contract in Go that a client can build against before the queue exists. Read `docs/client-contract.md` and the schemas in `docs/schemas/` first: they are the specification, and the mock adds nothing to them. The mock is a command with the four commands of the contract, `enqueue`, `dequeue`, `status` and `run`, the same flags, the same exit codes and the same documents on standard output. It talks to no platform: it reads the world it answers from out of a fixture file, and it can be driven to every result the contract names, every exit code and every eject reason included. How the fixture is named is the mock's own and is kept apart from the contract's flags; if the mock needs something the contract does not allow, stop and report it instead of widening the contract. Where the contract has an open point, the mock takes the behaviour the contract states today and no more, and the document that describes the mock lists those places. Tests in Go run every command against fixtures and check each printed document against its schema, so the schemas stay the single statement of the output. Extend the `ci` job: it builds the mock and runs its tests with a Go version that is pinned exactly, and it keeps the job name, the workflow's permissions and the pinning of actions as they are. No dependency outside the Go standard library, unless the reason is given and the version and checksum are pinned. Also add documents that must not match: for each schema, one or more invalid examples kept in the repository, and the schema step fails when one of them is accepted. The step was shown failing by hand in pull request 31 and nothing keeps that true. Say in `docs/client-contract.md` where the mock is and what it does not do. The two lines in `.claude/CLAUDE.md` on the stack and the test command change with this story; an agent may not edit that file on its own, so the operator approves those two lines with the plan. Not in this story: any call to a platform, the adapter contract, the core, and a decision on any open point of the contract.
+
+#### Target files
+- cmd/
+- go.mod
+- docs/client-contract.md
+- docs/schemas/
+- .github/workflows/ci.yml
+- .claude/CLAUDE.md
+
+#### Verify
+`go test ./...`
+
+#### Feature toggle
+none
+
+#### Dependencies
+STORY-5
+
+#### Routing
+implementer
+
+---
+
+### [New] STORY-7: Change INV-2 clause 3 so that an administrator confirms the rule
+
+Issue: https://github.com/eulerline/eulerline/issues/27
+
+#### Satisfies
+- INV-2
+
+#### Approach
+Change clause 3 of `INV-2` in `docs/invariants.md` as issue 27 proposes: an administrator confirms the whole rule on main with `doctor`, and each run stops, before its first write, if the rule has changed since or cannot be read. Azure DevOps keeps the full read where it works; an adapter confirms as much as its platform allows and never less. Settle the six points the issue lists, in the same pull request: what the confirmed value is, where it is kept, the gap that remains, what clause 2 asks where the grant can only be expressed as a bypass, which of the scenarios `INV-2/a` to `INV-2/f` stay with each run and which move to `doctor`, and the matching text in `docs/design-notes.md` with the reason. A repository variable is already ruled out for the confirmed value, because write access is enough to change one. The two candidates are a variable of an environment and a ruleset of its own; each is decided only after it was tried in the scratch repository with an account that has write access and no administrator access. If that account does not exist when the story runs, stop and report; do not decide from documentation alone. Two things the issue does not name belong here too. `enqueue` and `dequeue` write to the platform, so say what each confirms before it writes, which is open point 3 of the client contract. And no invariant covers a head that moved before the candidate was built, open point 12 of the contract: either an invariant covers it or the text says why none does. Add the scratch follow-up results to `docs/spike-ci-hosted-queue.md`, each marked as observed or as documented only: two rulesets that let the app fast-forward main and refuse its forced push, the app reading a ruleset's `updated_at`, the app reading the CI result for an exact commit, and the platform's record that orders a label against a push. Update the open points of `docs/client-contract.md` that this settles. No invariant other than `INV-2` changes without being named in the pull request. Not in this story: the refusal of a change to the queue's own workflow (issue 30), `doctor` itself, and the adapter contract.
+
+#### Target files
+- docs/invariants.md
+- docs/design-notes.md
+- docs/spike-ci-hosted-queue.md
+- docs/client-contract.md
+
+#### Verify
+`git ls-files --error-unmatch docs/invariants.md`
+
+#### Feature toggle
+none
+
+#### Dependencies
+STORY-5. A scratch account with write access and no administrator access, which the operator adds.
 
 #### Routing
 implementer
