@@ -1,0 +1,16 @@
+{
+  "schema": "eulerline/eulerline/outcome/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "landed",
+  "reason": "Change 42 landed: main was moved to the commit that CI passed.",
+  "data": {
+    "change": "42",
+    "eject_reason": null,
+    "head": "7f02d8e46a7f02d8e46a7f02d8e46a7f02d8e46a",
+    "base": "1c9e5a07b31c9e5a07b31c9e5a07b31c9e5a07b3",
+    "candidate": "e4b81d3c95e4b81d3c95e4b81d3c95e4b81d3c95"
+  },
+  "metadata": { "request": "a1b2" }
+}

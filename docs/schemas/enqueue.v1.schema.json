@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Answer of enqueue",
+  "description": "Whether the change is queued now.",
+  "type": "object",
+  "required": ["schema", "tool", "version", "kind", "result", "reason", "data", "metadata"],
+  "properties": {
+    "schema": { "const": "eulerline/eulerline/enqueue/v1" },
+    "tool": { "const": "eulerline" },
+    "version": {
+      "description": "The version of the program that wrote this document.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": { "enum": ["positive", "negative", "indeterminate"] },
+    "result": { "enum": ["queued", "refused", "stopped"] },
+    "reason": {
+      "description": "One sentence for a person. A program does not parse it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {
+      "description": "The change and why it was refused.",
+      "type": "object",
+      "required": ["change", "head", "refusal"],
+      "properties": {
+        "change": {
+          "description": "The platform's id of the change request. Opaque: compare it, do not parse it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "head": {
+          "description": "The head of the change as the platform reported it. Null when it was not read.",
+          "oneOf": [{ "$ref": "#/$defs/commit" }, { "type": "null" }]
+        },
+        "refusal": {
+          "description": "Why the change was refused. Null for every other result.",
+          "enum": ["closed", "already-landed", "wrong-target", null]
+        }
+      }
+    },
+    "metadata": {
+      "description": "What the caller passed with --metadata, unchanged. Empty when it passed nothing.",
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": { "const": "positive" },
+        "result": { "const": "queued" },
+        "data": { "properties": { "head": { "$ref": "#/$defs/commit" }, "refusal": { "type": "null" } } }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "negative" },
+        "result": { "const": "refused" },
+        "data": { "properties": { "head": { "$ref": "#/$defs/commit" }, "refusal": { "type": "string" } } }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "indeterminate" },
+        "result": { "const": "stopped" },
+        "data": { "properties": { "refusal": { "type": "null" } } }
+      }
+    }
+  ],
+  "$defs": { "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" } }
+}

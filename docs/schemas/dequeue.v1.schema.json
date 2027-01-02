@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Answer of dequeue",
+  "description": "Whether the change is out of the queue without having landed.",
+  "type": "object",
+  "required": ["schema", "tool", "version", "kind", "result", "reason", "data", "metadata"],
+  "properties": {
+    "schema": { "const": "eulerline/eulerline/dequeue/v1" },
+    "tool": { "const": "eulerline" },
+    "version": {
+      "description": "The version of the program that wrote this document.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": { "enum": ["positive", "negative", "indeterminate"] },
+    "result": { "enum": ["dequeued", "already-landed", "stopped"] },
+    "reason": {
+      "description": "One sentence for a person. A program does not parse it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {
+      "description": "The change.",
+      "type": "object",
+      "required": ["change"],
+      "properties": {
+        "change": {
+          "description": "The platform's id of the change request. Opaque: compare it, do not parse it.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "metadata": { "description": "Empty: dequeue takes no metadata.", "type": "object" }
+  },
+  "oneOf": [
+    { "properties": { "kind": { "const": "positive" }, "result": { "const": "dequeued" } } },
+    { "properties": { "kind": { "const": "negative" }, "result": { "const": "already-landed" } } },
+    { "properties": { "kind": { "const": "indeterminate" }, "result": { "const": "stopped" } } }
+  ]
+}

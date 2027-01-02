@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/status/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "reported",
+  "reason": "No change is queued.",
+  "data": { "changes": [] },
+  "metadata": {}
+}

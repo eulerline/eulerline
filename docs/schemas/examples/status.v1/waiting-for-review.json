@@ -1,0 +1,12 @@
+{
+  "schema": "eulerline/eulerline/status/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "reported",
+  "reason": "Change 49 waits: the platform reports a required review as missing.",
+  "data": {
+    "changes": [{ "change": "49", "state": "queued", "waiting_on": "required-review", "outcome": null }]
+  },
+  "metadata": {}
+}

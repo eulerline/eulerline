@@ -1,0 +1,16 @@
+{
+  "schema": "eulerline/eulerline/status/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "reported",
+  "reason": "Three changes are queued.",
+  "data": {
+    "changes": [
+      { "change": "47", "state": "queued", "waiting_on": "ci", "outcome": null },
+      { "change": "48", "state": "queued", "waiting_on": "turn", "outcome": null },
+      { "change": "49", "state": "queued", "waiting_on": "required-review", "outcome": null }
+    ]
+  },
+  "metadata": {}
+}

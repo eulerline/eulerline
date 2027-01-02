@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Answer of status",
+  "description": "Where each change asked about stands.",
+  "type": "object",
+  "required": ["schema", "tool", "version", "kind", "result", "reason", "data", "metadata"],
+  "properties": {
+    "schema": { "const": "eulerline/eulerline/status/v1" },
+    "tool": { "const": "eulerline" },
+    "version": {
+      "description": "The version of the program that wrote this document.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": { "enum": ["positive", "indeterminate"] },
+    "result": { "enum": ["reported", "stopped"] },
+    "reason": {
+      "description": "One sentence for a person. A program does not parse it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {
+      "description": "The changes asked about. The order has no meaning.",
+      "type": "object",
+      "required": ["changes"],
+      "properties": { "changes": { "type": "array", "items": { "$ref": "#/$defs/entry" } } }
+    },
+    "metadata": {
+      "description": "Empty: status takes no metadata. What a client passed for a change is in the outcome of that change.",
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": { "const": "positive" },
+        "result": { "const": "reported" },
+        "data": {
+          "properties": {
+            "changes": {
+              "items": {
+                "properties": { "state": { "enum": ["queued", "landed", "ejected", "not-queued"] } }
+              }
+            }
+          }
+        }
+      }
+    },
+    { "properties": { "kind": { "const": "indeterminate" }, "result": { "const": "stopped" } } }
+  ],
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["change", "state", "waiting_on", "outcome"],
+      "properties": {
+        "change": {
+          "description": "The platform's id of the change request. Opaque: compare it, do not parse it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "state": { "enum": ["queued", "landed", "ejected", "not-queued", "unknown"] },
+        "waiting_on": {
+          "description": "What a queued change waits for. Null in every other state.",
+          "enum": ["turn", "ci", "required-review", null]
+        },
+        "outcome": {
+          "description": "The outcome record of a change that landed or was ejected. Null in every other state.",
+          "oneOf": [{ "$ref": "outcome.v1.schema.json" }, { "type": "null" }]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": { "const": "queued" },
+            "waiting_on": { "type": "string" },
+            "outcome": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "state": { "const": "landed" },
+            "waiting_on": { "type": "null" },
+            "outcome": { "$ref": "outcome.v1.schema.json", "properties": { "result": { "const": "landed" } } }
+          }
+        },
+        {
+          "properties": {
+            "state": { "const": "ejected" },
+            "waiting_on": { "type": "null" },
+            "outcome": { "$ref": "outcome.v1.schema.json", "properties": { "result": { "const": "ejected" } } }
+          }
+        },
+        {
+          "properties": {
+            "state": { "enum": ["not-queued", "unknown"] },
+            "waiting_on": { "type": "null" },
+            "outcome": { "type": "null" }
+          }
+        }
+      ]
+    }
+  }
+}

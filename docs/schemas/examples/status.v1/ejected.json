@@ -1,0 +1,34 @@
+{
+  "schema": "eulerline/eulerline/status/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "reported",
+  "reason": "Change 43 was ejected.",
+  "data": {
+    "changes": [
+      {
+        "change": "43",
+        "state": "ejected",
+        "waiting_on": null,
+        "outcome": {
+          "schema": "eulerline/eulerline/outcome/v1",
+          "tool": "eulerline",
+          "version": "0.1.0",
+          "kind": "negative",
+          "result": "ejected",
+          "reason": "Change 43 was ejected: CI failed for the candidate.",
+          "data": {
+            "change": "43",
+            "eject_reason": "ci-failed",
+            "head": "0a6bf3917d0a6bf3917d0a6bf3917d0a6bf3917d",
+            "base": "e4b81d3c95e4b81d3c95e4b81d3c95e4b81d3c95",
+            "candidate": "93d7c2f05e93d7c2f05e93d7c2f05e93d7c2f05e"
+          },
+          "metadata": {}
+        }
+      }
+    ]
+  },
+  "metadata": {}
+}

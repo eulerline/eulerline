@@ -1,0 +1,15 @@
+{
+  "schema": "eulerline/eulerline/status/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "indeterminate",
+  "result": "stopped",
+  "reason": "The review state of change 49 could not be read.",
+  "data": {
+    "changes": [
+      { "change": "47", "state": "queued", "waiting_on": "ci", "outcome": null },
+      { "change": "49", "state": "unknown", "waiting_on": null, "outcome": null }
+    ]
+  },
+  "metadata": {}
+}

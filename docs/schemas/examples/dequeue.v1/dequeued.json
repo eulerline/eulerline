@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/dequeue/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "dequeued",
+  "reason": "Change 42 is not queued.",
+  "data": { "change": "42" },
+  "metadata": {}
+}

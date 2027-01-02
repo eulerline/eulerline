@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/enqueue/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "negative",
+  "result": "refused",
+  "reason": "Change 45 was not queued: its change request is closed.",
+  "data": { "change": "45", "head": "0a6bf3917d0a6bf3917d0a6bf3917d0a6bf3917d", "refusal": "closed" },
+  "metadata": {}
+}
