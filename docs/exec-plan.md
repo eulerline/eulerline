@@ -129,7 +129,7 @@ implementer
 
 ---
 
-### [New] STORY-5: Write the client contract and its schemas
+### [InDevelopment] STORY-5: Write the client contract and its schemas
 
 Issue: https://github.com/eulerline/eulerline/issues/2
 
