@@ -128,3 +128,33 @@ none
 implementer
 
 ---
+
+### [New] STORY-5: Write the client contract and its schemas
+
+Issue: https://github.com/eulerline/eulerline/issues/2
+
+First of two stories for the issue. The mock implementation is the second, and the issue closes with it.
+
+#### Satisfies
+- none
+
+#### Approach
+Write `docs/client-contract.md`: how a person, a script or an agent harness drives the queue without knowing how it works inside. Read `conventions.md` in [eulerline/design](https://github.com/eulerline/design) first and follow it: the three kinds of answer, exit codes 0, 3, 64, 65 and 75 and no others, the output envelope, long flags with no positional arguments, and configuration under `.eulerline/` read from the protected base branch. If the contract cannot follow a convention, stop and report which one should change and why; do not work around it. Four commands: `enqueue`, `dequeue`, `status` and `run`, where `run` takes one step of the queue. For each, give its flags, what it judges if anything, each result with its kind, its exit codes, and what it prints. An outcome record per change under a versioned schema: landed or ejected, a reason, and the full hashes of the commits involved. "Requeued" is not an outcome: a change that is put back to wait has no outcome yet, and a run that only did that exits 75 and prints no document. Client metadata is passed at `enqueue` and returned unchanged in the outcome; the queue never looks inside it and never acts on it (`INV-3`), and the contract states its size limit. A label on the change request admits a change, so no binary is needed to enqueue; the label's name is configuration with a safe default, and the contract says how `enqueue` and the label relate and that the label is read from the platform on every run. A comment is not a trigger. Eulerline has no review policy of its own, but it does not land a change while the platform reports a required review as missing; the contract says what a client sees for such a change, and that a review state that cannot be read is indeterminate and never a landing (`INV-5`). Add one JSON Schema file per output under `docs/schemas/`, with one or more example documents per schema, and a step in the `ci` job that fails when an example does not validate against its schema or a schema is not valid; keep the job name, the workflow's permissions and the pinning of actions as they are, and pin any validator to an exact version. Show that step failing on a broken example before it is trusted, and give the output in the pull request. The label and the review rule settle open question 5 in `docs/design-notes.md` and two of the behaviours listed at its end: change that file in the same pull request and say why. Not in this story: the mock, the adapter contract, and any concept that belongs to one client, such as work items or boards.
+
+#### Target files
+- docs/client-contract.md
+- docs/schemas/
+- docs/design-notes.md
+- .github/workflows/ci.yml
+
+#### Verify
+`git ls-files --error-unmatch docs/client-contract.md`
+
+#### Feature toggle
+none
+
+#### Dependencies
+none
+
+#### Routing
+implementer
