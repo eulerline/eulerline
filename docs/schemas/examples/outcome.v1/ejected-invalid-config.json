@@ -1,0 +1,16 @@
+{
+  "schema": "eulerline/eulerline/outcome/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "negative",
+  "result": "ejected",
+  "reason": "Change 52 was ejected: it would put a configuration file on main that the program refuses.",
+  "data": {
+    "change": "52",
+    "eject_reason": "invalid-config",
+    "head": "0a6bf3917d0a6bf3917d0a6bf3917d0a6bf3917d",
+    "base": "e4b81d3c95e4b81d3c95e4b81d3c95e4b81d3c95",
+    "candidate": "93d7c2f05e93d7c2f05e93d7c2f05e93d7c2f05e"
+  },
+  "metadata": {}
+}

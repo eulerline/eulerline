@@ -27,7 +27,8 @@
     },
     "metadata": {
       "description": "Empty: run takes no metadata. What a client passed for a change is in the outcome of that change.",
-      "type": "object"
+      "type": "object",
+      "maxProperties": 0
     }
   },
   "oneOf": [

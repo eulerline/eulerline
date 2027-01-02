@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/status/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "reported",
+  "reason": "Main contains change 7, and there is nothing that shows that the queue landed it.",
+  "data": { "changes": [{ "change": "7", "state": "landed", "waiting_on": null, "outcome": null }] },
+  "metadata": {}
+}

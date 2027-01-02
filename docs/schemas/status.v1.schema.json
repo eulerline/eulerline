@@ -27,7 +27,8 @@
     },
     "metadata": {
       "description": "Empty: status takes no metadata. What a client passed for a change is in the outcome of that change.",
-      "type": "object"
+      "type": "object",
+      "maxProperties": 0
     }
   },
   "oneOf": [
@@ -56,7 +57,7 @@
         "change": {
           "description": "The platform's id of the change request. Opaque: compare it, do not parse it.",
           "type": "string",
-          "minLength": 1
+          "pattern": "^([0-9A-Za-z][0-9A-Za-z_-]{0,63})$"
         },
         "state": { "enum": ["queued", "landed", "ejected", "not-queued", "unknown"] },
         "waiting_on": {
@@ -64,7 +65,7 @@
           "enum": ["turn", "ci", "required-review", null]
         },
         "outcome": {
-          "description": "The outcome record of a change that landed or was ejected. Null in every other state.",
+          "description": "The outcome record of a change that landed or was ejected. Null in every other state, and for a change that main contains but that the queue cannot show it landed: then nothing is claimed about CI.",
           "oneOf": [{ "$ref": "outcome.v1.schema.json" }, { "type": "null" }]
         }
       },
@@ -80,7 +81,12 @@
           "properties": {
             "state": { "const": "landed" },
             "waiting_on": { "type": "null" },
-            "outcome": { "$ref": "outcome.v1.schema.json", "properties": { "result": { "const": "landed" } } }
+            "outcome": {
+              "oneOf": [
+                { "$ref": "outcome.v1.schema.json", "properties": { "result": { "const": "landed" } } },
+                { "type": "null" }
+              ]
+            }
           }
         },
         {

@@ -27,11 +27,11 @@
         "change": {
           "description": "The platform's id of the change request. Opaque: compare it, do not parse it.",
           "type": "string",
-          "minLength": 1
+          "pattern": "^([0-9A-Za-z][0-9A-Za-z_-]{0,63})$"
         }
       }
     },
-    "metadata": { "description": "Empty: dequeue takes no metadata.", "type": "object" }
+    "metadata": { "description": "Empty: dequeue takes no metadata.", "type": "object", "maxProperties": 0 }
   },
   "oneOf": [
     { "properties": { "kind": { "const": "positive" }, "result": { "const": "dequeued" } } },
