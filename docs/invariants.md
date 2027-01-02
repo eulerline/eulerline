@@ -79,7 +79,7 @@ A **bypass** is any right to make an update that the rule on main otherwise refu
 3. The stored state has no field that means "tests passed" or "approved", not even as a hint.
 4. Beyond `T`, `C` holds one or more changes, merged or rebased, and nothing else. Each of those changes is still queued, at the head that `C` was built from. The same run reads this from git and the platform, and the last answer before the push counts. If it cannot show this, `C` does not land.
 
-Whether an approval is needed at all is not decided; see [below](#what-is-not-decided-here). If it is, 1 to 3 apply to it in the same way.
+An approval is needed only where the platform requires one: a change does not land while the platform reports a required review as missing ([decided](design-notes.md#the-platform-decides-whether-a-review-is-required) on 2027-01-02). 1 to 3 apply to that answer in the same way.
 
 **Failure it prevents.** A stale, mistaken or forged record lands a change. Writing to the state branch would then be as good as passing CI.
 
@@ -182,13 +182,13 @@ Open questions in the [design notes](design-notes.md#open-questions) that touch 
 | 2. Does a push by the queue's identity start CI? | INV-1, INV-5 | If it does not, the candidate has no result and does not land. |
 | 3. What happens to changes that the identity may not push? | INV-5 | The candidate has no pass and does not land. Whether the run stops or ejects the change is open. |
 | 4. How is a change shown as landed? | INV-4 | The head of a merged change is reachable from main. The head of a rebased change is not, so something else must link the two. What that is, is open; that it is not only in the stored state is not (INV-4). |
-| 5. What admits a change? | INV-3 | Whatever it is, it is read from the platform on every run. |
+| 5. What admits a change? | INV-3 | Answered on 2027-01-02: [a label does](design-notes.md#a-label-admits-a-change), for the head it was set on. It is read from the platform on every run. |
 
 Question 6, on waiting time, touches no invariant.
 
 Behaviours that the design notes list as [needing a decision](design-notes.md#a-ready-made-test-plan), beyond the admission step in question 5:
 
-- **Refusing to land over a requested review** (INV-3). Open. If it is adopted, the landing run reads the review from the platform.
+- **Refusing to land over a requested review** (INV-3). Decided on 2027-01-02: [only where the platform requires the review](design-notes.md#the-platform-decides-whether-a-review-is-required). The landing run reads the review state from the platform.
 - **Ordering by declared dependency** (INV-4). Open. Order is safe to lose only while any order will do. If this is adopted, the dependency is read from the platform or git.
 - **Retry tiers with a circuit breaker** (INV-4). Open, and so is whether any retry limit holds without stored state. If the state is lost or cannot be written on every run, a stored count never reaches a limit, and a change that always fails can be tested again without end, until a person steps in. What holds regardless is that the change does not land.
 - **Running only the CI a change touches** (INV-5). Open, and with it whether a skipped check prevents a pass when other checks succeeded. No counter-example assumes either answer. What holds regardless is that a commit for which no check succeeded has no pass.

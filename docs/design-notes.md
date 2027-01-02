@@ -70,11 +70,19 @@ Decided on 2027-01-02, with the client contract. This was open question 5. A lab
 
 - Reason: every planned platform has labels, so no client needs the program to enqueue a change. Who may set one is the platform's rule. And what is queued can be read back from the platform, so it needs no record of its own (`INV-3`, `INV-4`).
 - Consequence: the human admission step of the earlier controller is not a step of its own here. A team that wants one limits who may set the label, as far as its platform allows it.
-- Cost accepted: whoever may set the label may queue a change. What lands still needs CI, and a review where the platform requires one.
+- Cost accepted: whoever may set the label may queue a change, at the head it has then. What lands still needs CI, and a review where the platform requires one.
+
+**The label admits the head it was set on, and a moved head leaves the queue.** Decided on 2027-01-02. If the head moves after the label was set, the change is ejected and has to be labelled again.
+
+- Reason: if the label admitted whatever the head became, whoever can push to the change's branch would decide what lands, and not whoever set the label. Somebody could have a harmless commit labelled and then push another one, which would land unseen once CI passed. A draft of this section let the label follow the head and named only the cost above. That understated it. A required review closes the gap only where the platform drops the review on a new push.
+- Cost accepted: every push to a labelled change costs a new label, also a push that only fixes a typing error.
+- Not settled: this needs a platform record that puts the label and the last push in order, and it has not been checked that every platform has one. The stored state cannot stand in for it (`INV-3`). See [open point 9](client-contract.md#9-how-the-program-knows-which-head-a-label-was-set-on) of the client contract.
 
 ### The platform decides whether a review is required
 
-Decided on 2027-01-02, with the client contract. Eulerline has no review policy of its own, but it does not land a change while the platform reports a required review as missing. Such a change waits in the queue and is not ejected. A review state that cannot be read stops the run (`INV-5`).
+Decided on 2027-01-02, with the client contract. Eulerline has no review policy of its own, but it does not land a change while the platform reports a required review as missing. Such a change waits in the queue and is not ejected for that.
+
+A review state that cannot be read never leads to a landing (`INV-5`). What the run does instead was not part of this decision. In v1 of the client contract the run stops, and whether it should eject the change is [still open](client-contract.md#4-a-change-that-blocks-the-queue).
 
 - Reason: the queue's identity may move main, so the platform's own review rule may not stop its push. Without this check, the queue could be a way around a rule that the repository has set. A policy of Eulerline's own would be a second one beside the platform's, and which reviews are needed is the client's business.
 - Consequence: a review that somebody requested, but that the platform does not require, holds nothing back.
@@ -116,4 +124,4 @@ An earlier CI-side merge controller handled 53 distinct states across merge stat
 
 Behaviours from that controller that need a decision here, not an assumption: ordering by declared dependency, retry tiers with a circuit breaker, and running only the CI a change touches.
 
-Two more were on this list and were decided with the [client contract](client-contract.md), because a client sees both: a human admission step ([a label admits a change](#a-label-admits-a-change)) and refusing to land over a requested review ([only where the platform requires it](#the-platform-decides-whether-a-review-is-required)). The [invariants](invariants.md#what-is-not-decided-here) still list question 5 and these two as open. Where they do, this file and the contract are newer.
+Two more were on this list and were decided with the [client contract](client-contract.md), because a client sees both: a human admission step ([a label admits a change](#a-label-admits-a-change)) and refusing to land over a requested review ([only where the platform requires it](#the-platform-decides-whether-a-review-is-required)).
