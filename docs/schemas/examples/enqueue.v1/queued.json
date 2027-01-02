@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/enqueue/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "queued",
+  "reason": "Change 42 is queued.",
+  "data": { "change": "42", "head": "7f02d8e46a7f02d8e46a7f02d8e46a7f02d8e46a", "refusal": null },
+  "metadata": { "request": "a1b2" }
+}

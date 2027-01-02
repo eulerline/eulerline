@@ -316,3 +316,259 @@ jobs:
           # Each definition is itself one mention, and not a citation.
           echo "checked $((mentions - definitions)) cited ids against $definitions definitions"
           exit "$fail"
+
+      # docs/schemas/<name>.v<n>.schema.json is a JSON Schema, and the files in
+      # docs/schemas/examples/<name>.v<n>/ are its examples. The step fails when a
+      # schema is not valid, an example does not match its schema, either one has
+      # no counterpart, or a file cannot be read. Any other file in docs/schemas,
+      # a symbolic link, and a file with a git attribute that can change its text
+      # at checkout fail too. It prints how many examples it checked.
+      # It uses only the runner's own git and Python, without any package, so there
+      # is nothing to fetch and pin. It knows only the part of JSON Schema 2020-12
+      # that is listed in KEYWORDS. Anything else in a schema is an error and never
+      # ignored, so a new keyword has to be added here first. It is stricter than
+      # the standard: a schema is always an object, `const` and `enum` hold strings
+      # or null, and a `$ref` leads to a schema file here or to an entry in
+      # `$defs`. A `pattern` has the form ^(...)$, with the last parenthesis closing
+      # the first, and uses only what TOKEN lists, which means the same in Python
+      # and in JSON Schema's own dialect: no backslash, no `.` outside a class, no
+      # (?, no lazy or possessive quantifier, no negated class, only ASCII.
+      # A schema also has to require the field `schema` and give it the value that
+      # its file name says: eulerline/eulerline/<name>/v<n>.
+      # Errors it misses: a schema that allows too much, as examples only show what
+      # has to match; a schema removed together with its examples; a JSON sample
+      # inside a Markdown file.
+      - name: Schemas are valid and their examples match
+        run: |
+          python3 -I - <<'PYTHON'
+          import json, re, subprocess, sys
+
+          ROOT = "docs/schemas/"
+          DRAFT = "https://json-schema.org/draft/2020-12/schema"
+          NAME = r"([a-z][a-z-]*)\.v([1-9][0-9]*)"
+          TYPES = {"object": dict, "array": list, "string": str, "null": type(None)}
+          failed = False
+
+          def error(file, text):  # escapes what the runner would read as syntax
+              global failed
+              failed = True
+              file, text = (
+                  s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  for s in (file, text)
+              )
+              file = file.replace(":", "%3A").replace(",", "%2C")
+              print(f"::error file={file}::{text}")
+
+          def finish():
+              sys.exit(1 if failed else 0)
+
+          def git(*args, stdin=b""):
+              # git's own messages can quote a file name unescaped: not shown.
+              return subprocess.run(
+                  ["git", *args], input=stdin, check=True,
+                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+              ).stdout.decode("utf-8", "surrogateescape").split("\0")[:-1]
+
+          def unique(pairs):
+              if len(dict(pairs)) != len(pairs):
+                  raise ValueError("a name occurs twice in one object")
+              return dict(pairs)
+
+          def refuse(constant):
+              raise ValueError(f"{constant} is not JSON")
+
+          def load(file):
+              try:
+                  with open(file, "rb") as f:
+                      text = f.read().decode("utf-8")
+                  return json.loads(text, object_pairs_hook=unique, parse_constant=refuse)
+              except OSError:
+                  error(file, "cannot read the file")
+              except (ValueError, RecursionError) as e:
+                  error(file, f"not readable as JSON: {e}")
+
+          # Returns the schema a $ref leads to, and the file it is in, or None.
+          def resolve(file, ref):
+              m = re.fullmatch(rf"({NAME}\.schema\.json)?(#/\$defs/([a-z]+))?", ref)
+              if not ref or not m:
+                  return None
+              file = ROOT + m[1] if m[1] else file
+              schema = schemas.get(file)
+              if m[4]:
+                  defs = schema.get("$defs") if isinstance(schema, dict) else None
+                  schema = defs.get(m[5]) if isinstance(defs, dict) else None
+              return None if schema is None else (file, schema)
+
+          def strings(v):
+              return isinstance(v, list) and all(isinstance(s, str) for s in v) and len(set(v)) == len(v)
+
+          def count(v):
+              return type(v) is int and v >= 0
+
+          TOKEN = re.compile(
+              r"(?P<open>\()|(?P<close>\))|(?P<either>\|)"
+              r"|(?P<times>[*+?]|\{[0-9]+(,[0-9]*)?\})"
+              r"|(?P<one>[A-Za-z0-9 _:/-]|\[([A-Za-z0-9]-[A-Za-z0-9]|[A-Za-z0-9 _.:/])+-?\])"
+          )
+
+          def pattern(v):
+              if not isinstance(v, str) or not v.startswith("^(") or not v.endswith(")$"):
+                  return False
+              at, end, depth, last = 1, len(v) - 1, 0, None
+              while at < end:
+                  m = TOKEN.match(v, at, end)
+                  if not m or (m["times"] and last not in ("one", "close")):
+                      return False
+                  at, last = m.end(), m.lastgroup
+                  depth += (last == "open") - (last == "close")
+                  if depth == 0 and at < end:  # the first group ends too early
+                      return False
+              if depth != 0:
+                  return False
+              try:
+                  return bool(re.compile(v))
+              except (re.error, RecursionError, OverflowError):
+                  return False
+
+          def text(v):
+              return isinstance(v, str)
+
+          # Each keyword, and what its value has to be. ONE, LIST and MAP hold schemas.
+          ONE, LIST, MAP = "a schema", "a list of schemas", "an object of schemas"
+          KEYWORDS = {
+              "$schema": lambda v: v == DRAFT, "title": text, "description": text,
+              "$ref": text, "$defs": MAP, "oneOf": LIST,
+              "type": lambda v: text(v) and v in TYPES, "const": text,
+              "enum": lambda v: bool(v) and isinstance(v, list) and strings([s for s in v if s is not None])
+              and v.count(None) < 2,
+              "required": strings, "properties": MAP, "maxProperties": count,
+              "items": ONE, "contains": ONE, "minItems": count,
+              "minLength": count, "pattern": pattern,
+          }
+
+          def check_schema(file, schema, at):
+              if not isinstance(schema, dict):
+                  return error(file, f"not a valid schema at {at}: not an object")
+              for key, value in schema.items():
+                  here, rule = f"{at}/{key}", KEYWORDS.get(key)
+                  if rule is None:
+                      error(file, f"a keyword that this check does not know at {here}")
+                  elif key in ("$schema", "$defs") and at != "#":
+                      error(file, f"only allowed at the top of a schema: {here}")
+                  elif rule is ONE:
+                      check_schema(file, value, here)
+                  elif rule is LIST and isinstance(value, list) and value:
+                      for i, part in enumerate(value):
+                          check_schema(file, part, f"{here}/{i}")
+                  elif rule is MAP and isinstance(value, dict):
+                      for name, part in value.items():
+                          check_schema(file, part, f"{here}/{name}")
+                  elif rule in (LIST, MAP) or not rule(value):
+                      error(file, f"not a valid schema at {here}: the value is not allowed there")
+                  elif key == "$ref" and resolve(file, value) is None:
+                      error(file, f"not a valid schema at {here}: it leads nowhere")
+
+          # Returns what is wrong with a value, as a list.
+          def problems(file, schema, v, at):
+              out = []
+              if "$ref" in schema:
+                  out += problems(*resolve(file, schema["$ref"]), v, at)
+              if "type" in schema and not isinstance(v, TYPES[schema["type"]]):
+                  out.append(f"{at} is not of type {schema['type']}")
+              if "const" in schema and v != schema["const"]:
+                  out.append(f"{at} is not {schema['const']}")
+              if "enum" in schema and v not in schema["enum"]:
+                  out.append(f"{at} is not one of {json.dumps(schema['enum'])}")
+              if "oneOf" in schema:
+                  n = sum(not problems(file, part, v, at) for part in schema["oneOf"])
+                  if n != 1:
+                      out.append(f"{at} matches {n} of the forms under oneOf, not 1")
+              if isinstance(v, dict):
+                  if len(v) > schema.get("maxProperties", len(v)):
+                      out.append(f"{at} has too many members")
+                  for name in schema.get("required", []):
+                      if name not in v:
+                          out.append(f"{at}/{name} is missing")
+                  for name, part in schema.get("properties", {}).items():
+                      if name in v:
+                          out += problems(file, part, v[name], f"{at}/{name}")
+              if isinstance(v, list):
+                  if len(v) < schema.get("minItems", 0):
+                      out.append(f"{at} has too few items")
+                  for i, item in enumerate(v):
+                      out += problems(file, schema.get("items", {}), item, f"{at}/{i}")
+                  if "contains" in schema and all(problems(file, schema["contains"], i, at) for i in v):
+                      out.append(f"{at} does not contain an item that has to be there")
+              if isinstance(v, str):
+                  if len(v) < schema.get("minLength", 0):
+                      out.append(f"{at} is too short")
+                  # \Z and not $, which Python also matches before a last newline.
+                  if "pattern" in schema and not re.search(schema["pattern"][:-1] + r"\Z", v):
+                      out.append(f"{at} does not match {schema['pattern']}")
+              return out
+
+          schemas, examples = {}, {}
+
+          def main():
+              files = []
+              for entry in git("ls-files", "-s", "-z", "--", ROOT.rstrip("/")):
+                  mode, file = entry.split(" ", 1)[0], entry.split("\t", 1)[1]
+                  files.append(file)
+                  if mode not in ("100644", "100755"):
+                      error(file, "not a regular file")
+              # --cached, as the checkout can re-encode .gitattributes itself.
+              names = "".join(f + "\0" for f in files).encode("utf-8", "surrogateescape")
+              attrs = git("check-attr", "--cached", "-z", "--stdin",
+                          "working-tree-encoding", "filter", "ident", stdin=names)
+              for file, attr, value in zip(attrs[::3], attrs[1::3], attrs[2::3]):
+                  if value not in ("unset", "unspecified"):
+                      error(file, f"must not have the git attribute {attr}")
+              if failed:
+                  finish()
+
+              for file in files:
+                  schema = re.fullmatch(rf"{ROOT}{NAME}\.schema\.json", file)
+                  example = re.fullmatch(rf"{ROOT}examples/({NAME})/[a-z0-9-]+\.json", file)
+                  if schema:
+                      schemas[file] = load(file)
+                  elif example:
+                      examples[file] = (f"{ROOT}{example[1]}.schema.json", load(file))
+                  else:
+                      error(file, "neither a schema nor an example, by its name")
+              if not schemas:
+                  print("::error::no schemas to check")
+                  sys.exit(1)
+              if failed:
+                  finish()
+
+              used = {schema for schema, _ in examples.values()}
+              for file, schema in schemas.items():
+                  check_schema(file, schema, "#")
+                  if file not in used:
+                      error(file, "a schema without an example")
+                  if not failed:
+                      name = re.sub(rf"{ROOT}{NAME}\.schema\.json", r"eulerline/eulerline/\1/v\2", file)
+                      field = schema.get("properties", {}).get("schema", {}).get("const")
+                      if "$schema" not in schema or schema.get("type") != "object":
+                          error(file, "the top of a schema needs $schema and the type object")
+                      if field != name or "schema" not in schema.get("required", []):
+                          error(file, f"it does not require the field schema to be {name}")
+              for file, (schema, _) in examples.items():
+                  if schema not in schemas:
+                      error(file, f"an example without a schema: there is no {schema}")
+              if failed:
+                  finish()
+
+              for file, (schema, value) in examples.items():
+                  for problem in problems(schema, schemas[schema], value, "#"):
+                      error(file, f"does not match its schema: {problem}")
+              print(f"checked {len(examples)} examples against {len(schemas)} schemas")
+              finish()
+
+          sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+          try:
+              main()
+          except Exception as e:  # without its text, which could hold file content
+              print(f"::error::this check could not finish: {type(e).__name__}")
+              sys.exit(1)
+          PYTHON

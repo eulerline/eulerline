@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/enqueue/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "indeterminate",
+  "result": "stopped",
+  "reason": "It is not known whether change 42 is queued: the platform did not answer.",
+  "data": { "change": "42", "head": null, "refusal": null },
+  "metadata": { "request": "a1b2" }
+}

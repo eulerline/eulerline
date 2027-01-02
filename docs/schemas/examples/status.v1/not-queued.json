@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/status/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "positive",
+  "result": "reported",
+  "reason": "Change 50 is not queued.",
+  "data": { "changes": [{ "change": "50", "state": "not-queued", "waiting_on": null, "outcome": null }] },
+  "metadata": {}
+}

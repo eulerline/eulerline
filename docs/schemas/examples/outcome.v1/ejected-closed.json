@@ -1,0 +1,16 @@
+{
+  "schema": "eulerline/eulerline/outcome/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "negative",
+  "result": "ejected",
+  "reason": "Change 45 was ejected: its change request was closed.",
+  "data": {
+    "change": "45",
+    "eject_reason": "closed",
+    "head": "0a6bf3917d0a6bf3917d0a6bf3917d0a6bf3917d",
+    "base": null,
+    "candidate": null
+  },
+  "metadata": {}
+}

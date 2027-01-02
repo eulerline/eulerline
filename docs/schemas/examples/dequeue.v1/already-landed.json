@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/dequeue/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "negative",
+  "result": "already-landed",
+  "reason": "Change 42 had landed before it could be taken out.",
+  "data": { "change": "42" },
+  "metadata": {}
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "eulerline/eulerline/outcome/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "negative",
+  "result": "ejected",
+  "reason": "Change 46 was ejected: its change request does not target main.",
+  "data": {
+    "change": "46",
+    "eject_reason": "wrong-target",
+    "head": "0a6bf3917d0a6bf3917d0a6bf3917d0a6bf3917d",
+    "base": null,
+    "candidate": null
+  },
+  "metadata": {}
+}

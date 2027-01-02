@@ -1,0 +1,10 @@
+{
+  "schema": "eulerline/eulerline/run/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "indeterminate",
+  "result": "stopped",
+  "reason": "The rule that protects main could not be confirmed.",
+  "data": { "outcomes": [] },
+  "metadata": {}
+}

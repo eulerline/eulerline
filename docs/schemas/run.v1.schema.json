@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Answer of run",
+  "description": "What became of the changes that this step decided.",
+  "type": "object",
+  "required": ["schema", "tool", "version", "kind", "result", "reason", "data", "metadata"],
+  "properties": {
+    "schema": { "const": "eulerline/eulerline/run/v1" },
+    "tool": { "const": "eulerline" },
+    "version": {
+      "description": "The version of the program that wrote this document.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": { "enum": ["positive", "negative", "indeterminate"] },
+    "result": { "enum": ["landed", "ejected", "stopped"] },
+    "reason": {
+      "description": "One sentence for a person. A program does not parse it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {
+      "description": "One outcome record for each change that this run decided.",
+      "type": "object",
+      "required": ["outcomes"],
+      "properties": { "outcomes": { "type": "array", "items": { "$ref": "outcome.v1.schema.json" } } }
+    },
+    "metadata": {
+      "description": "Empty: run takes no metadata. What a client passed for a change is in the outcome of that change.",
+      "type": "object",
+      "maxProperties": 0
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": { "const": "positive" },
+        "result": { "const": "landed" },
+        "data": {
+          "properties": {
+            "outcomes": { "minItems": 1, "items": { "properties": { "result": { "const": "landed" } } } }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "negative" },
+        "result": { "const": "ejected" },
+        "data": {
+          "properties": { "outcomes": { "contains": { "properties": { "result": { "const": "ejected" } } } } }
+        }
+      }
+    },
+    { "properties": { "kind": { "const": "indeterminate" }, "result": { "const": "stopped" } } }
+  ]
+}

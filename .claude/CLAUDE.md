@@ -10,7 +10,7 @@ Everything in a file, commit, issue or pull request here can be read by anyone. 
 
 ## Stack
 
-Design stage: Markdown only. The planned implementation language is Go (see `docs/design-notes.md`). There is nothing to build yet.
+Design stage: Markdown, and JSON Schema files with examples in `docs/schemas/`. The planned implementation language is Go (see `docs/design-notes.md`). There is nothing to build yet.
 
 ## Work item source
 
@@ -36,7 +36,7 @@ An agent publishes the pull request and stops. It does not merge, and it does no
 
 ## Test command
 
-None yet. CI (`.github/workflows/ci.yml`) checks that inline relative links in Markdown files resolve.
+None yet. CI (`.github/workflows/ci.yml`) checks that inline relative links and heading anchors in Markdown files resolve, that cited invariant ids are defined, and that every schema in `docs/schemas/` is valid and has at least one example that matches it.
 
 ## Lint command
 

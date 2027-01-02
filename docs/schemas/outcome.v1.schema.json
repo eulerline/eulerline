@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Outcome record",
+  "description": "What became of one change: the queue landed it or ejected it. A change that still waits has no record, and neither has one that reached main in another way.",
+  "type": "object",
+  "required": ["schema", "tool", "version", "kind", "result", "reason", "data", "metadata"],
+  "properties": {
+    "schema": { "const": "eulerline/eulerline/outcome/v1" },
+    "tool": { "const": "eulerline" },
+    "version": {
+      "description": "The version of the program that wrote this document.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": { "enum": ["positive", "negative"] },
+    "result": { "enum": ["landed", "ejected"] },
+    "reason": {
+      "description": "One sentence for a person. A program does not parse it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {
+      "description": "The change, why it was ejected, and the commits involved.",
+      "type": "object",
+      "required": ["change", "eject_reason", "head", "base", "candidate"],
+      "properties": {
+        "change": {
+          "description": "The platform's id of the change request. Opaque: compare it, do not parse it.",
+          "type": "string",
+          "pattern": "^([0-9A-Za-z][0-9A-Za-z_-]{0,63})$"
+        },
+        "eject_reason": {
+          "description": "Why the change was ejected. Null when it landed.",
+          "enum": ["closed", "wrong-target", "head-moved", "conflict", "invalid-config", "ci-failed", null]
+        },
+        "head": { "description": "The head of the change that was judged. For head-moved, the new head, which the label did not admit.", "$ref": "#/$defs/commit" },
+        "base": {
+          "description": "The tip of main that the candidate was built on, or was tried on. Null when none was tried.",
+          "oneOf": [{ "$ref": "#/$defs/commit" }, { "type": "null" }]
+        },
+        "candidate": {
+          "description": "The commit that was built for CI to test. When the change landed, main was moved to this commit. Null when none was built.",
+          "oneOf": [{ "$ref": "#/$defs/commit" }, { "type": "null" }]
+        }
+      }
+    },
+    "metadata": {
+      "description": "What the client passed when it enqueued the change, as the same JSON value. Empty when it passed nothing. The client contract limits its size, depth and form; this schema does not check that.",
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": { "const": "positive" },
+        "result": { "const": "landed" },
+        "data": {
+          "properties": {
+            "eject_reason": { "type": "null" },
+            "base": { "$ref": "#/$defs/commit" },
+            "candidate": { "$ref": "#/$defs/commit" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "negative" },
+        "result": { "const": "ejected" },
+        "data": {
+          "properties": {
+            "eject_reason": { "enum": ["invalid-config", "ci-failed"] },
+            "base": { "$ref": "#/$defs/commit" },
+            "candidate": { "$ref": "#/$defs/commit" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "negative" },
+        "result": { "const": "ejected" },
+        "data": {
+          "properties": {
+            "eject_reason": { "const": "conflict" },
+            "base": { "$ref": "#/$defs/commit" },
+            "candidate": { "type": "null" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "negative" },
+        "result": { "const": "ejected" },
+        "data": {
+          "properties": {
+            "eject_reason": { "const": "head-moved" },
+            "base": { "type": "null" },
+            "candidate": { "type": "null" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "negative" },
+        "result": { "const": "ejected" },
+        "data": { "properties": { "eject_reason": { "enum": ["closed", "wrong-target"] } } }
+      }
+    }
+  ],
+  "$defs": { "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" } }
+}

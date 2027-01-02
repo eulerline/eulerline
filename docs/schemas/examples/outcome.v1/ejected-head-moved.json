@@ -1,0 +1,16 @@
+{
+  "schema": "eulerline/eulerline/outcome/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "negative",
+  "result": "ejected",
+  "reason": "Change 51 was ejected: its head moved after the label was set.",
+  "data": {
+    "change": "51",
+    "eject_reason": "head-moved",
+    "head": "0a6bf3917d0a6bf3917d0a6bf3917d0a6bf3917d",
+    "base": null,
+    "candidate": null
+  },
+  "metadata": { "request": "a1b2" }
+}

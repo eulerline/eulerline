@@ -1,0 +1,16 @@
+{
+  "schema": "eulerline/eulerline/outcome/v1",
+  "tool": "eulerline",
+  "version": "0.1.0",
+  "kind": "negative",
+  "result": "ejected",
+  "reason": "Change 44 was ejected: it does not merge with main without a conflict.",
+  "data": {
+    "change": "44",
+    "eject_reason": "conflict",
+    "head": "0a6bf3917d0a6bf3917d0a6bf3917d0a6bf3917d",
+    "base": "e4b81d3c95e4b81d3c95e4b81d3c95e4b81d3c95",
+    "candidate": null
+  },
+  "metadata": { "request": "a1b2" }
+}
