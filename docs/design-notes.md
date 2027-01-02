@@ -62,7 +62,23 @@ Everything plain git can do is in the core. An adapter answers only what git can
 
 ### A client interface with no client concepts
 
-Commands with JSON output and fixed exit codes, a platform-native trigger such as a label, and an outcome record per change. Clients pass opaque metadata in and get it back. The queue knows nothing about work items, boards or any one harness.
+Commands with JSON output and fixed exit codes, a platform-native trigger such as a label, and an outcome record per change. Clients pass opaque metadata in and get it back. The queue knows nothing about work items, boards or any one harness. The [client contract](client-contract.md) says this in full.
+
+### A label admits a change
+
+Decided on 2027-01-02, with the client contract. This was open question 5. A label on the change request admits a change, whoever sets it: a person or a program. The label is read from the platform on every run. A comment is not a trigger, and no green result or review admits a change by itself.
+
+- Reason: every planned platform has labels, so no client needs the program to enqueue a change. Who may set one is the platform's rule. And what is queued can be read back from the platform, so it needs no record of its own (`INV-3`, `INV-4`).
+- Consequence: the human admission step of the earlier controller is not a step of its own here. A team that wants one limits who may set the label, as far as its platform allows it.
+- Cost accepted: whoever may set the label may queue a change. What lands still needs CI, and a review where the platform requires one.
+
+### The platform decides whether a review is required
+
+Decided on 2027-01-02, with the client contract. Eulerline has no review policy of its own, but it does not land a change while the platform reports a required review as missing. Such a change waits in the queue and is not ejected. A review state that cannot be read stops the run (`INV-5`).
+
+- Reason: the queue's identity may move main, so the platform's own review rule may not stop its push. Without this check, the queue could be a way around a rule that the repository has set. A policy of Eulerline's own would be a second one beside the platform's, and which reviews are needed is the client's business.
+- Consequence: a review that somebody requested, but that the platform does not require, holds nothing back.
+- The change waits, because a missing review says nothing against the change. Ejecting it would only make somebody queue it again.
 
 ### Go, in its own repository
 
@@ -91,11 +107,13 @@ The spike in issue #4 answers the first two, which are go or no-go.
 2. Does a push by the queue's identity start CI, on each platform? Pushes with a platform's built-in job token are documented not to on some.
 3. An identity without permission to change pipeline files cannot push a candidate that contains such a change. What should the queue do with those changes?
 4. How is the platform's change request shown as landed when main is fast-forwarded and not merged through the API?
-5. What admits a change to the queue: a person, a review decision, or any green change?
+5. Answered: [a label admits a change](#a-label-admits-a-change). The question was whether a person, a review decision or any green change does. It keeps its number, because other documents refer to it.
 6. Is the time from queued to run started acceptable on a timer fallback alone?
 
 ## A ready-made test plan
 
 An earlier CI-side merge controller handled 53 distinct states across merge state, required-check state, review decision, retry tier and dependency state. That table is the starting point for the core's test suite in issue #5: every row becomes a case, and every unreadable or unknown input must lead to a stop or an eject, never a landing.
 
-Behaviours from that controller that need a decision here, not an assumption: a human admission step, refusing to land over a requested review, ordering by declared dependency, retry tiers with a circuit breaker, and running only the CI a change touches.
+Behaviours from that controller that need a decision here, not an assumption: ordering by declared dependency, retry tiers with a circuit breaker, and running only the CI a change touches.
+
+Two more were on this list and were decided with the [client contract](client-contract.md), because a client sees both: a human admission step ([a label admits a change](#a-label-admits-a-change)) and refusing to land over a requested review ([only where the platform requires it](#the-platform-decides-whether-a-review-is-required)). The [invariants](invariants.md#what-is-not-decided-here) still list question 5 and these two as open. Where they do, this file and the contract are newer.
