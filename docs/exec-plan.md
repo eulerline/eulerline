@@ -96,3 +96,35 @@ none
 implementer
 
 ---
+
+### [Deployed] STORY-4: Spike the queue as a CI job with its own identity
+
+Issue: https://github.com/eulerline/eulerline/issues/4
+PR: https://github.com/eulerline/eulerline/pull/21
+Follow-up PR (results after the merge): https://github.com/eulerline/eulerline/pull/22
+Second follow-up PR (entry count and keyless results): https://github.com/eulerline/eulerline/pull/23
+Third follow-up PR (Azure DevOps go or no-go results): https://github.com/eulerline/eulerline/pull/24
+Closed without experiments 4 to 7 on Azure DevOps, by the operator's decision. The decision on `INV-2` stays open.
+
+#### Satisfies
+- none
+
+#### Approach
+Run the seven experiments of issue 4, on GitHub and on Azure DevOps, in scratch repositories only; nothing in this repository's settings, workflows or protection changes. The first three are go or no-go, and a no-go on one of them stops the spike for that host and is reported before the rest is run: credential isolation, CI on the candidate (`INV-1`), and reading the full protection rule on main, bypass list included, with an identity that cannot change it (`INV-2`). Then concurrency, protection (`INV-2`), crash recovery (`INV-5`) and latency. The queue's credential is used only from inside the scratch pipelines; it is never read, printed or copied out. Write `docs/spike-ci-hosted-queue.md`: go or no-go per host, the minimum permissions needed, the measured latency, any paid plan required, and for every claim whether it was observed or comes only from documentation, with a link to the run that showed it. If an experiment shows that an invariant cannot hold as written, say which clause and why, and leave `docs/invariants.md` unchanged: that is a decision for its own pull request. Name scratch resources generically in the document where their names are not already public.
+
+#### Target files
+- docs/spike-ci-hosted-queue.md
+
+#### Verify
+`git ls-files --error-unmatch docs/spike-ci-hosted-queue.md`
+
+#### Feature toggle
+none
+
+#### Dependencies
+none
+
+#### Routing
+implementer
+
+---
